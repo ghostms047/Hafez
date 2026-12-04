@@ -26,68 +26,120 @@ CURRENT PRODUCT DECISIONS
 - Creator identity inside the app: Ghost.
 - Creator Telegram username must be configured from the exact public username supplied by the project owner; do not invent one.
 
+CHOSEN TECHNOLOGY STACK (decided 2026-12-04)
+- Electron 33 (desktop shell: window, tray, notifications, PDF print engine, file dialogs).
+- React 18 + TypeScript + Vite 6 renderer (no UI framework, no chart library).
+- Persistence: IndexedDB in the renderer (apps and MiniNote window share the same origin and
+  database). No native modules, no SQLite binary, no server.
+- State: one store (src/lib/store.tsx) with debounced autosave, flush on blur/close and
+  launch-time repair of interrupted sessions.
+- Tests: Vitest for the deterministic Feynman comparison engine.
+- Packaging: electron-builder config for Windows NSIS installer + portable build.
+
 CORE FEATURES
-1. Study Mode
-   - Fullscreen focus experience.
-   - Safe exit mechanism; never disable the operating system.
-2. Pomodoro
-   - Custom study/break durations.
-   - Configurable cycles and notifications.
-   - Break periods may be used normally; do not OS-level block apps unless explicitly requested later.
-3. Feynman
-   - Source material input.
-   - Timed study.
-   - Hide source.
-   - User rewrite.
-   - Deterministic/local similarity and coverage analysis.
-   - Default target 90%.
-   - Persian text support.
-4. Tasks
-   - Advanced Todo.
-   - Priority, deadline, reminder, alarm, recurring tasks, subtasks, tags, attachments and status.
-5. VSnote
-   - Visual note/document editor.
-   - Rich text, pages, images, tables, shapes, arrows, mind maps, diagrams, templates and typography.
-6. MiniNote
-   - Always-on-top floating note window.
-   - Resizable, movable, opacity, zoom, pin and shortcut controls.
-7. Familiarity Mode
-   - Keeps selected study material subtly visible while the user works elsewhere.
-8. Calendar
-9. Progress/statistics
-10. Local Files/library
-11. Export
+1. Study Mode — fullscreen focus experience with safe exit. Implemented.
+2. Pomodoro — custom durations/cycles/auto-transition/sound/notifications, background engine,
+   crash recovery, break mode. Implemented.
+3. Feynman — source import, timed read, hidden source, recall, deterministic comparison
+   (sentence coverage, TF-IDF cosine, key-term coverage, bigram Dice), missing-keyterm and
+   per-sentence feedback, retries, target (default 90%), Persian normalisation. Implemented.
+4. Tasks — priorities, statuses, deadlines, start dates, estimates, subtasks, tags, notes,
+   reminders with sound, recurrence (daily/weekly/monthly), attachments by reference,
+   task → study session, list + Kanban, drag & drop, search/filter/sort/group, views.
+   Implemented.
+5. VSnote — documents/pages, block editor (headings, paragraphs, lists, checklists, quotes,
+   callouts, code, math, tables, images, dividers), inline formatting, per-block typography,
+   undo/redo, find & replace, autosave, 10 templates, document management. Implemented.
+   Free-position canvas shapes/arrows/mind-map connectors/layers NOT implemented (labelled as
+   planned; not shown as working UI).
+6. MiniNote — separate always-on-top Electron window with opacity, zoom, page selection,
+   pin, lock, auto-scroll, familiarity mode, shortcut and global shortcut. Implemented
+   (browser preview shows an equivalent floating panel).
+7. Familiarity Mode — chrome-free content-only view with auto-scroll and exit control.
+   Implemented inside MiniNote.
+8. Calendar — day/week/month aggregation of deadlines, exams, events, plans and sessions;
+   create/edit entries; start study sessions. Implemented.
+9. Progress — 7/30/90-day study charts, streak, completion rate, subject distribution,
+   session types, overdue count, 12-week heatmap. Implemented.
+10. Files — local library with folders, search, preview, download, delete, storage usage.
+    Implemented.
+11. Export — PDF (Electron printToPDF), PNG/JPG (html-to-image), HTML, Markdown, TXT.
+    DOCX/PPTX explicitly unavailable in the UI; exporter is registry based.
+12. Reminders/alarms — local scheduler + real system notifications + generated chime + test
+    action in Settings. Implemented.
+13. Settings — appearance (theme/accent/scale/motion), study defaults, MiniNote defaults,
+    notifications, data (usage/backup/restore/reset), shortcuts list, About/Creator.
+    Implemented.
+14. Tray, window controls, single instance, close-to-tray, global MiniNote shortcut.
+    Implemented in electron/main.cts.
 
 DESIGN
 Light and Dark themes must both be comfortable for long sessions.
-Avoid pure white/pure black as dominant surfaces, harsh contrast, neon, excessive gradients, excessive glassmorphism and unnecessary animation.
+Avoid pure white/pure black as dominant surfaces, harsh contrast, neon, excessive gradients,
+excessive glassmorphism and unnecessary animation.
+Implemented tokens: warm paper light theme (#f2f0ea base), charcoal dark theme (#191b1a),
+sage/slate/clay accents, 3px-13px radii, 1px borders, minimal shadows, no gradients.
 
-IMPLEMENTATION PRIORITY
-1. Shell/theme
-2. Navigation/Home
-3. Tasks
-4. Study/Pomodoro
-5. Feynman
-6. VSnote basic editor
-7. MiniNote
-8. Persistence
-9. Calendar
-10. Progress
-11. Export
-12. Advanced VSnote
+VERIFICATION PERFORMED (2026-12-04)
+- `npm run typecheck` passes for renderer and Electron main/preload.
+- `npm test` passes: 9 tests for Persian normalisation + Feynman comparison.
+- `npm run build` produces the production renderer bundle.
+- `npm run build:electron` emits dist-electron/main.cjs and preload.cjs.
+- Runtime check of the renderer in a cloud Chromium: Home, Tasks, VSnote, Study pages render
+  with no console errors; Pomodoro starts/pauses and the end-session confirmation works;
+  dark theme switches; MiniNote floating panel opens with content.
+- NOT verified: the packaged Windows .exe (no Windows host here), native notification
+  delivery, tray behaviour, always-on-top window behaviour, printToPDF output, and
+  electron-builder packaging. These need a Windows/macOS run.
+- Automated UI tests were intentionally not added; only the pure engine is unit tested.
 
-CURRENT STATUS
-Repository initialized.
-Product specification established.
-No production application implementation has been committed yet.
+KNOWN RISKS / LIMITATIONS
+- Telegram creator handle is the placeholder `@YOUR_TELEGRAM_ID` in src/lib/app-info.ts.
+  The project owner must replace it with the exact public username. The About section shows
+  a "Not configured" badge and disables the external link until it is set. Do not invent one.
+- DOCX and PPTX export are not implemented (clearly disabled in the export menu).
+- VSnote has no free-position canvas, connectors, grouping or layer panel yet.
+- Keyboard shortcuts are fixed; the model exists but there is no custom bindings editor.
+- MiniNote always-on-top requires the Electron build; the browser preview uses a floating panel.
+- Attachments are excluded from JSON backups (they live in the IndexedDB blob store).
+- Reminder scheduling only runs while the app (or its tray process) is running.
+- The renderer is designed desktop-first; narrow windows degrade gracefully but mobile UX is
+  not a goal.
+- e2e tests are absent; regressions in UI flows would need manual checks.
 
-LAST CLAUDE ACTION
-- Created the Hafez repository.
-- Added the initial README and CC collaboration status.
-- No application code has been implemented yet.
+DOCUMENTATION
+- README.md documents install/run/build, feature inventory, architecture and limitations.
+- PROJECT_STATUS.txt (this file) is the shared memory between Claude instances.
+
+LAST CLAUDE ACTION (2026-12-04, session 2)
+- Implemented the complete Hafez 1.0.0 application from the specification.
+- Added Electron shell, preload bridge, tray, MiniNote window, native notifications,
+  PDF printing and file save dialogs.
+- Added the design system (two themes, three accents, primitives, module styles).
+- Added local IndexedDB persistence with autosave and interrupted-session recovery.
+- Added all eight sections: Home, Study (Pomodoro/Focus/Feynman/History), Tasks, VSnote,
+  Calendar, Progress, Files, Settings (with Creator section).
+- Added the deterministic Feynman comparison engine and Vitest tests.
+- Added real exports (PDF/PNG/JPG/HTML/MD/TXT) and an honest unavailability state for DOCX/PPTX.
+- Added icon generation script (`npm run icons`) and electron-builder packaging config.
+- Updated README with run instructions, architecture and limitations.
+- Committed the work on the working branch (no push performed from this session).
 
 NEXT RECOMMENDED ACTION
-Choose and document the desktop technology stack, then scaffold the application shell, theme system, navigation, local persistence layer, and a minimal runnable Home screen.
+1. Set the real Telegram username in src/lib/app-info.ts (single line) — owner input required.
+2. On a Windows machine run `npm install && npm run desktop` and verify tray, notifications,
+   always-on-top MiniNote, PDF export and close-to-tray behaviour.
+3. Produce the installer with `npm run package` and test install/uninstall + shortcuts.
+4. Then continue with the highest-value missing VSnote capability: free-position canvas
+   (movable/resizable text boxes, shapes, arrows/connectors) on top of the existing block
+   editor, followed by DOCX export and a custom shortcut editor.
+5. Consider an end-to-end test harness (Playwright + Electron) once the packaging path is
+   proven on Windows.
 
 CHANGE LOG
 2026-12-04 — Project initialized; README and CC status created.
+2026-12-04 — Implemented Hafez 1.0.0: Electron shell, themes, navigation, Home, Tasks,
+             Study/Pomodoro/Focus, Feynman engine + UI, VSnote editor + templates + export,
+             MiniNote/Familiarity, Calendar, Progress, Files, Settings/Creator, local
+             persistence with recovery, icons and packaging config. Typecheck, engine tests
+             and renderer build pass; runtime UI checked in cloud Chromium (light/dark).

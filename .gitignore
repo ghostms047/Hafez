@@ -1,0 +1,10 @@
+node_modules/
+dist/
+dist-electron/
+release/
+build/icon.ico
+*.log
+.DS_Store
+.vite/
+coverage/
+artifacts/
