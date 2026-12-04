@@ -5,6 +5,7 @@ import { desktop } from '../lib/desktop';
 import { Icon } from './Icon';
 import { IconButton, Select } from './ui';
 import { PageView } from './NoteView';
+import { CanvasReadView } from './CanvasReadView';
 import { cn } from '../lib/utils';
 
 interface MiniNoteProps {
@@ -147,14 +148,20 @@ export const MiniNoteSurface = ({ variant, onClose }: MiniNoteProps) => {
       </div>
 
       <div className="mininote__content" ref={contentRef}>
-        {page ? (
+        {page?.canvas ? (
+          <CanvasReadView
+            canvas={page.canvas}
+            zoom={mini.zoom * mini.fontScale}
+            className="cv-read--mini"
+          />
+        ) : page ? (
           <PageView
             page={page}
             zoom={mini.zoom * mini.fontScale}
             className="page-surface--mini"
           />
         ) : (
-          <p className="mininote__empty">No note selected. Create a note in VSnote first.</p>
+          <p className="mininote__empty">No note selected. Create a board in VSnote first.</p>
         )}
       </div>
 

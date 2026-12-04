@@ -58,6 +58,10 @@ export type IconName =
   | 'italic'
   | 'underline'
   | 'highlight'
+  | 'pointer'
+  | 'hand'
+  | 'shape'
+  | 'sticky'
   | 'undo'
   | 'redo'
   | 'target'
@@ -361,6 +365,24 @@ const paths: Record<IconName, JSX.Element> = {
   sparkle: <path d="M12 4v4M12 16v4M4 12h4M16 12h4M7 7l2.5 2.5M14.5 14.5 17 17M17 7l-2.5 2.5M9.5 14.5 7 17" />,
   shield: <path d="M12 3.5 19 6v6c0 4.5-3 7-7 8.5C8 19 5 16.5 5 12V6z" />,
   grip: <path d="M9 6h6M9 12h6M9 18h6" />,
+  pointer: <path d="M6 4.5 18 11l-5 1.6L10.5 18z" />,
+  hand: (
+    <>
+      <path d="M9 12V6.5a1.5 1.5 0 0 1 3 0V11m0-1.5a1.5 1.5 0 0 1 3 0V12m0-1a1.5 1.5 0 0 1 3 0v4.5c0 2.5-2 4.5-4.5 4.5H11a4 4 0 0 1-3-1.4l-2.5-4.1a1.6 1.6 0 0 1 2.4-2.1L9 14" />
+    </>
+  ),
+  shape: (
+    <>
+      <rect x="3.5" y="3.5" width="10" height="10" rx="2" />
+      <circle cx="15.5" cy="15.5" r="5" />
+    </>
+  ),
+  sticky: (
+    <>
+      <path d="M5 4.5h14v9l-5 5H5z" />
+      <path d="M14 18.5v-5h5" />
+    </>
+  ),
 };
 
 export const Icon = ({ name, size = 18, className, style }: IconProps) => (

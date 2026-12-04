@@ -1,6 +1,7 @@
-import type { AppData, Task } from './types';
+import type { AppData, CanvasNode, CanvasState, Task } from './types';
 import { addDays, addMinutes, uid } from './utils';
-import { createBlock, defaultPomodoroConfig } from './templates';
+import { defaultPomodoroConfig } from './templates';
+import { connectNodes, createNode, defaultViewport } from './canvas';
 
 const iso = (date: Date): string => date.toISOString();
 
@@ -33,62 +34,115 @@ const makeTask = (input: Partial<Task> & { title: string; subjectId?: string }):
 
 const welcomeDocument = () => {
   const now = new Date().toISOString();
+  let canvas: CanvasState = {
+    nodes: [],
+    connectors: [],
+    groups: [],
+    viewport: defaultViewport(),
+  };
+  const add = (node: CanvasNode): CanvasNode => {
+    canvas = { ...canvas, nodes: [...canvas.nodes, node] };
+    return node;
+  };
+  const link = (from: CanvasNode, to: CanvasNode) => {
+    canvas = connectNodes(canvas, from.id, to.id);
+  };
+
+  const title = add(createNode('heading', 64, 48, { text: 'Welcome to Hafez', width: 420, height: 58 }));
+  const intro = add(
+    createNode('text', 64, 116, {
+      text:
+        '<p>Hafez is your offline study board: a focus timer, tasks, a visual note canvas and a progress record — all stored on this computer.</p>',
+      width: 520,
+      height: 96,
+    }),
+  );
+  const start = add(
+    createNode('note', 64, 260, {
+      text:
+        '<p><strong>Start here</strong></p><ul class="cv-list"><li>Run a Pomodoro in Study</li><li>Add this week’s deadlines</li><li>Rewrite a chapter from memory</li><li>Keep a board visible in MiniNote</li></ul>',
+      width: 300,
+      height: 196,
+    }),
+  );
+  const card = add(
+    createNode('definition', 470, 250, {
+      text: 'A canvas card. Drag it, resize it from the corner handles, and connect it with the dot on its right edge.',
+      width: 310,
+      height: 210,
+    }),
+  );
+  const tip = add(
+    createNode('important', 860, 250, {
+      label: 'TIP',
+      text: 'Double-click empty canvas to write. Tab adds a child card, Enter adds a sibling. Right-click a card for more actions.',
+      width: 300,
+      height: 186,
+    }),
+  );
+  const checklist = add(
+    createNode('checklist', 470, 490, {
+      width: 300,
+      height: 132,
+      items: [
+        { id: uid(), text: 'Create a mind map', done: false },
+        { id: uid(), text: 'Connect two cards', done: false },
+        { id: uid(), text: 'Export this board as PNG', done: false },
+      ],
+    }),
+  );
+
+  link(title, intro);
+  link(intro, start);
+  link(intro, card);
+  link(card, tip);
+  link(card, checklist);
+
+  const reading = createNode('heading', 64, 48, { text: 'The Feynman loop', width: 380, height: 54 });
+  const stepNodes = [
+    'Read one section of the material.',
+    'Close the material and write everything you remember.',
+    'Compare — Hafez scores textual coverage locally and shows what you missed.',
+    'Rewrite the weak parts. Repeat until you pass your target.',
+  ].map((text, index) => {
+    const node = createNode('note', 64 + index * 320, 150, {
+      text: `<p><strong>Step ${index + 1}</strong></p><p>${text}</p>`,
+      width: 260,
+      height: 130,
+    });
+    return node;
+  });
+  const methodCanvas: CanvasState = {
+    nodes: [reading, ...stepNodes, createNode('important', 64, 340, { label: 'NOTE', text: 'The score measures wording overlap, not understanding. Use it as a mirror, not a grade.', width: 360, height: 140 })],
+    connectors: [],
+    groups: [],
+    viewport: defaultViewport(),
+  };
+  let chained = methodCanvas;
+  stepNodes.forEach((node, index) => {
+    if (index === 0) {
+      chained = connectNodes(chained, reading.id, node.id, { route: 'elbow' });
+    } else {
+      chained = connectNodes(chained, stepNodes[index - 1].id, node.id, { route: 'elbow' });
+    }
+  });
+
   return {
     id: uid(),
     title: 'Welcome to Hafez',
     tags: ['getting-started'],
-    template: 'university',
+    template: 'blank',
     favorite: true,
     createdAt: now,
     updatedAt: now,
     lastOpenedAt: now,
     pages: [
-      {
-        id: uid(),
-        title: 'Welcome to Hafez',
-        blocks: [
-          createBlock('heading1', 'Welcome to Hafez'),
-          createBlock(
-            'paragraph',
-            'Hafez is your offline study desk: a focus timer, a task manager, a visual note workspace and a progress record — all stored on this computer. Nothing here leaves your machine unless you export it.',
-          ),
-          createBlock('heading2', 'Start here'),
-          createBlock('checklist', 'Open <strong>Study</strong> and run a 25-minute Pomodoro', {
-            checked: false,
-          }),
-          createBlock('checklist', 'Add this week’s deadlines in <strong>Tasks</strong>', {
-            checked: false,
-          }),
-          createBlock('checklist', 'Rewrite a chapter from memory in <strong>Feynman mode</strong>', {
-            checked: false,
-          }),
-          createBlock('checklist', 'Keep a page visible with <strong>MiniNote</strong> while you study elsewhere', {
-            checked: false,
-          }),
-          createBlock('heading2', 'A note you can edit'),
-          createBlock(
-            'paragraph',
-            'This page is a real VSnote document. Click anywhere and start typing. Use the toolbar to add headings, tables, callouts, code or images, and the right panel to adjust typography.',
-          ),
-          createBlock('callout', 'Shortcuts: <strong>Ctrl+N</strong> new note · <strong>Ctrl+Shift+N</strong> new task · <strong>Ctrl+Shift+M</strong> MiniNote · <strong>F11</strong> fullscreen.'),
-          createBlock('heading2', 'Sample library'),
-          createBlock(
-            'paragraph',
-            'The tasks, subjects and this note are sample content so the app is not empty on first launch. Remove everything from <strong>Settings → Data</strong> whenever you like.',
-          ),
-        ],
-      },
+      { id: uid(), title: 'Welcome board', blocks: [], canvas },
       {
         id: uid(),
         title: 'Study method',
-        blocks: [
-          createBlock('heading1', 'The Feynman loop'),
-          createBlock('numbered', 'Read one section of the material.'),
-          createBlock('numbered', 'Close the material and write everything you remember.'),
-          createBlock('numbered', 'Compare — Hafez scores textual coverage locally and shows what you missed.'),
-          createBlock('numbered', 'Rewrite the weak parts. Repeat until you pass your target.'),
-          createBlock('callout', 'The score measures wording overlap, not understanding. Use it as a mirror, not a grade.'),
-        ],
+        blocks: [],
+        canvas: chained,
       },
     ],
   };

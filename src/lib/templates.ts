@@ -1,4 +1,22 @@
-import type { Block, BlockType, NotePage, PomodoroConfig, StudyDocument } from './types';
+/**
+ * Hafez — VSnote templates.
+ *
+ * Every template builds a small visual board (nodes + connectors) that the user
+ * can freely rearrange. Nothing here is a fixed layout or a "document".
+ */
+
+import type {
+  Block,
+  BlockType,
+  CanvasConnector,
+  CanvasNode,
+  CanvasNodeKind,
+  CanvasState,
+  NotePage,
+  PomodoroConfig,
+  StudyDocument,
+} from './types';
+import { connectNodes, createMindMap, createNode, defaultViewport } from './canvas';
 import { uid } from './utils';
 
 export const createBlock = (
@@ -7,10 +25,21 @@ export const createBlock = (
   extra: Partial<Block> = {},
 ): Block => ({ id: uid(), type, text, ...extra });
 
-export const createPage = (title = 'Untitled page'): NotePage => ({
+export const createPage = (title = 'Untitled board'): NotePage => ({
   id: uid(),
   title,
-  blocks: [createBlock('heading1', 'Untitled page'), createBlock('paragraph', '')],
+  blocks: [],
+  canvas: {
+    nodes: [
+      createNode('heading', 96, 88, {
+        text: title,
+        width: 360,
+      }),
+    ],
+    connectors: [],
+    groups: [],
+    viewport: defaultViewport(),
+  },
 });
 
 interface TemplateDefinition {
@@ -20,252 +49,419 @@ interface TemplateDefinition {
   pages: () => NotePage[];
 }
 
-const page = (title: string, blocks: Block[]): NotePage => ({ id: uid(), title, blocks });
+const board = (
+  title: string,
+  nodes: CanvasNode[],
+  edges: [string, string, Partial<CanvasConnector>?][] = [],
+  extra?: (canvas: CanvasState) => CanvasState,
+): NotePage => {
+  let canvas: CanvasState = {
+    nodes,
+    connectors: [],
+    groups: [],
+    viewport: defaultViewport(),
+  };
+  edges.forEach(([from, to, patch]) => {
+    canvas = connectNodes(canvas, from, to, patch);
+  });
+  if (extra) canvas = extra(canvas);
+  return { id: uid(), title, blocks: [], canvas };
+};
 
-const h = (text: string, level: 1 | 2 | 3 = 1): Block =>
-  createBlock(level === 1 ? 'heading1' : level === 2 ? 'heading2' : 'heading3', text);
-const p = (text = ''): Block => createBlock('paragraph', text);
-const bullet = (text: string): Block => createBlock('bullet', text);
-const check = (text: string, checked = false): Block => createBlock('checklist', text, { checked });
-const callout = (text: string): Block =>
-  createBlock('callout', text, { style: { color: 'accent' } });
+const h = (text: string, x: number, y: number, width = 400): CanvasNode =>
+  createNode('heading', x, y, { text, width, height: 54 });
+
+const note = (text: string, x: number, y: number, width = 300, height = 170): CanvasNode =>
+  createNode('note', x, y, { text, width, height });
+
+const text = (html: string, x: number, y: number, width = 340, height = 140): CanvasNode =>
+  createNode('text', x, y, { text: html, width, height });
+
+const checklist = (
+  items: string[],
+  x: number,
+  y: number,
+  width = 280,
+): CanvasNode =>
+  createNode('checklist', x, y, {
+    width,
+    height: 56 + items.length * 30,
+    items: items.map((label) => ({ id: uid(), text: label, done: false })),
+  });
+
+const tableNode = (rows: string[][], header: boolean, x: number, y: number, width = 340): CanvasNode =>
+  createNode('note', x, y, {
+    width,
+    height: 60 + rows.length * 36,
+    text: `<table class="cv-table">${
+      header ? `<thead><tr>${rows[0].map((cell) => `<th>${cell}</th>`).join('')}</tr></thead>` : ''
+    }<tbody>${(header ? rows.slice(1) : rows)
+      .map((row) => `<tr>${row.map((cell) => `<td>${cell || '&nbsp;'}</td>`).join('')}</tr>`)
+      .join('')}</tbody></table>`,
+  });
 
 export const NOTE_TEMPLATES: TemplateDefinition[] = [
   {
     id: 'blank',
-    name: 'Blank document',
-    description: 'Start from an empty page with a title.',
-    pages: () => [page('Untitled', [h('Untitled'), p('')])],
-  },
-  {
-    id: 'school',
-    name: 'School notes',
-    description: 'Lesson objectives, key ideas, examples and homework.',
+    name: 'Blank canvas',
+    description: 'An empty board and a title. Start from nothing.',
     pages: () => [
-      page('Lesson notes', [
-        h('Lesson notes'),
-        createBlock('table', '', {
-          table: {
-            header: true,
-            rows: [
-              ['Subject', 'Date'],
-              ['', new Date().toLocaleDateString()],
-            ],
-          },
-        }),
-        h('Objectives', 2),
-        bullet('What should I be able to do after this lesson?'),
-        h('Key ideas', 2),
-        p(''),
-        h('Examples', 2),
-        p(''),
-        h('Homework', 2),
-        check('Review today’s notes for 10 minutes'),
-        check('Finish exercises'),
-        callout('Tip: explain the key idea out loud in one sentence before moving on.'),
-      ]),
-    ],
-  },
-  {
-    id: 'university',
-    name: 'University notes',
-    description: 'Lecture header, definitions, theory, formulas and open questions.',
-    pages: () => [
-      page('Lecture', [
-        h('Lecture title'),
-        p('Course · Lecturer · Week · Date'),
-        h('Definitions', 2),
-        p(''),
-        h('Main argument', 2),
-        p(''),
-        h('Formulas & notation', 2),
-        createBlock('math', 'E = mc^2'),
-        h('Questions to resolve', 2),
-        check('Re-read the section on ...'),
-        h('Summary', 2),
-        p(''),
-      ]),
-    ],
-  },
-  {
-    id: 'chapter-summary',
-    name: 'Chapter summary',
-    description: 'Condense one chapter into concepts, structure and takeaways.',
-    pages: () => [
-      page('Chapter summary', [
-        h('Chapter summary'),
-        p('Book · Chapter · Pages'),
-        h('Big idea', 2),
-        p(''),
-        h('Structure', 2),
-        bullet('Section 1 —'),
-        bullet('Section 2 —'),
-        bullet('Section 3 —'),
-        h('Key terms', 2),
-        createBlock('table', '', {
-          table: {
-            header: true,
-            rows: [
-              ['Term', 'Meaning'],
-              ['', ''],
-              ['', ''],
-            ],
-          },
-        }),
-        h('Takeaways', 2),
-        check('I can explain this chapter without the book'),
-      ]),
-    ],
-  },
-  {
-    id: 'exam-revision',
-    name: 'Exam revision',
-    description: 'Revision plan, must-know facts and a mistake log.',
-    pages: () => [
-      page('Revision plan', [
-        h('Exam revision'),
-        p('Exam date · Subject · Target grade'),
-        h('Syllabus coverage', 2),
-        check('Topic 1'),
-        check('Topic 2'),
-        check('Topic 3'),
-        h('Must-know facts', 2),
-        createBlock('callout', 'Write the five facts you cannot afford to forget.'),
-        h('Mistake log', 2),
-        createBlock('table', '', {
-          table: {
-            header: true,
-            rows: [
-              ['Question', 'What went wrong', 'Fix'],
-              ['', '', ''],
-            ],
-          },
-        }),
-        h('Active recall prompts', 2),
-        bullet('Explain ... from memory'),
-        bullet('Compare ... and ...'),
+      board('Untitled board', [
+        h('Untitled board', 96, 88, 360),
+        text(
+          '<p class="cv-hint">Double-click anywhere to write. Drag from the right edge of a card to connect it to another card.</p>',
+          96,
+          152,
+          380,
+          90,
+        ),
       ]),
     ],
   },
   {
     id: 'mind-map',
-    name: 'Mind map outline',
-    description: 'A branching outline that maps a topic from centre to detail.',
-    pages: () => [
-      page('Mind map', [
-        h('Central topic'),
-        h('Branch 1', 2),
-        bullet('Idea'),
-        bullet('Example'),
-        createBlock('paragraph', '', { style: { color: 'muted' } }),
-        h('Branch 2', 2),
-        bullet('Idea'),
-        bullet('Example'),
-        h('Branch 3', 2),
-        bullet('Idea'),
-        bullet('Counter-example'),
-        h('Links between branches', 2),
-        callout('Note the connections: cause → effect, part → whole, contrast.'),
-      ]),
-    ],
+    name: 'Mind map',
+    description: 'A central topic with three branches, ready to expand.',
+    pages: () => {
+      const mind = createMindMap('Central topic');
+      return [
+        {
+          id: uid(),
+          title: 'Mind map',
+          blocks: [],
+          canvas: mind.canvas,
+        },
+      ];
+    },
+  },
+  {
+    id: 'chapter-summary',
+    name: 'Chapter summary',
+    description: 'Definition, key ideas, example and takeaways, connected.',
+    pages: () => {
+      const title = h('Chapter summary', 92, 76, 420);
+      const definition = createNode('definition', 92, 190, {
+        text: 'Write the core idea of the chapter in one sentence.',
+        width: 320,
+      });
+      const ideas = note('Key ideas', 470, 176, 300, 220);
+      ideas.text =
+        '<ul class="cv-list"><li>First main idea</li><li>Second main idea</li><li>Third main idea</li></ul>';
+      const example = createNode('example', 470, 440, {
+        text: 'Add the example that made the idea click.',
+        width: 300,
+      });
+      const takeaways = checklist(
+        ['I can explain this without the book', 'I can give one example', 'I know the exceptions'],
+        826,
+        176,
+        280,
+      );
+      return [
+        board(
+          'Chapter summary',
+          [title, definition, ideas, example, takeaways],
+          [
+            [title.id, definition.id],
+            [title.id, ideas.id],
+            [ideas.id, example.id],
+            [title.id, takeaways.id],
+          ],
+        ),
+      ];
+    },
+  },
+  {
+    id: 'lesson-notes',
+    name: 'Lesson notes',
+    description: 'Objectives, definitions, a formula and a question.',
+    pages: () => {
+      const title = h('Lesson title', 92, 76, 380);
+      const objectives = checklist(
+        ['Objective one', 'Objective two', 'Objective three'],
+        92,
+        180,
+        280,
+      );
+      const definition = createNode('definition', 430, 180, {
+        text: 'Definition of the central term.',
+        width: 300,
+      });
+      const formula = createNode('formula', 430, 380, {
+        text: 'a² + b² = c²',
+        width: 300,
+        height: 92,
+      });
+      const question = createNode('question', 790, 180, {
+        text: 'What would change if …?',
+        width: 300,
+      });
+      const example = createNode('example', 790, 390, {
+        text: 'Worked example here.',
+        width: 300,
+      });
+      return [
+        board(
+          'Lesson notes',
+          [title, objectives, definition, formula, question, example],
+          [
+            [title.id, objectives.id],
+            [title.id, definition.id],
+            [definition.id, formula.id],
+            [title.id, question.id],
+            [question.id, example.id],
+          ],
+        ),
+      ];
+    },
+  },
+  {
+    id: 'exam-revision',
+    name: 'Exam revision',
+    description: 'Must-know facts, weak spots and active-recall prompts.',
+    pages: () => {
+      const title = h('Exam revision', 92, 76, 400);
+      const important = createNode('important', 92, 176, {
+        text: 'The five facts you cannot afford to forget.',
+        width: 320,
+        height: 170,
+      });
+      const weak = note('Weak spots', 470, 176, 300, 200);
+      weak.text = '<ul class="cv-list"><li>Topic I keep failing</li><li>Formula I mix up</li></ul>';
+      const prompts = checklist(
+        ['Explain … from memory', 'Compare … and …', 'Derive … without notes'],
+        470,
+        416,
+        300,
+      );
+      const question = createNode('question', 826, 176, {
+        text: 'If the exam asked the hardest question on this topic, what would it be?',
+        width: 300,
+      });
+      return [
+        board(
+          'Exam revision',
+          [title, important, weak, prompts, question],
+          [
+            [title.id, important.id],
+            [title.id, weak.id],
+            [weak.id, prompts.id],
+            [title.id, question.id],
+          ],
+        ),
+      ];
+    },
+  },
+  {
+    id: 'concept-map',
+    name: 'Concept map',
+    description: 'Several concepts linked by labelled relationships.',
+    pages: () => {
+      const center = createNode('note', 440, 300, {
+        text: 'Core concept',
+        width: 220,
+        height: 84,
+        style: {
+          fill: 'var(--accent-soft)',
+          border: 'var(--accent)',
+          radius: 12,
+          fontSize: 16,
+          fontWeight: 600,
+          align: 'center',
+        },
+      });
+      const parts = [
+        { label: 'Related concept A', x: 120, y: 150 },
+        { label: 'Related concept B', x: 120, y: 470 },
+        { label: 'Related concept C', x: 780, y: 150 },
+        { label: 'Related concept D', x: 780, y: 470 },
+      ].map((item) => note(item.label, item.x, item.y, 200, 84));
+      return [
+        board(
+          'Concept map',
+          [center, ...parts],
+          [
+            [center.id, parts[0].id, { label: 'causes', route: 'curved' }],
+            [center.id, parts[1].id, { label: 'part of', route: 'curved' }],
+            [center.id, parts[2].id, { label: 'contrasts with', route: 'curved' }],
+            [center.id, parts[3].id, { label: 'example of', route: 'curved' }],
+          ],
+        ),
+      ];
+    },
   },
   {
     id: 'cornell',
-    name: 'Cornell notes',
-    description: 'Cues, notes and a summary on one page.',
-    pages: () => [
-      page('Cornell notes', [
-        h('Cornell notes'),
-        p('Topic · Date · Course'),
-        createBlock('table', '', {
-          table: {
-            header: true,
-            rows: [
-              ['Cues / questions', 'Notes', 'Details'],
-              ['', '', ''],
-              ['', '', ''],
-              ['', '', ''],
-              ['', '', ''],
-            ],
-          },
-        }),
-        h('Summary', 2),
-        p('Write a five-sentence summary in your own words.'),
-      ]),
-    ],
+    name: 'Cornell board',
+    description: 'Cues, notes and a summary as three connected areas.',
+    pages: () => {
+      const title = h('Cornell notes', 92, 76, 360);
+      const cues = createNode('note', 92, 170, {
+        text: '<p><strong>Cues</strong></p><p>Question or keyword</p>',
+        width: 230,
+        height: 300,
+      });
+      const notes = createNode('note', 360, 170, {
+        text: '<p><strong>Notes</strong></p><p>Main ideas from the lecture…</p>',
+        width: 430,
+        height: 300,
+      });
+      const summary = note('Summary', 92, 510, 230, 150);
+      summary.text = '<p><strong>Summary</strong></p><p>Five sentences in your own words.</p>';
+      return [
+        board(
+          'Cornell notes',
+          [title, cues, notes, summary],
+          [
+            [title.id, cues.id],
+            [title.id, notes.id],
+            [cues.id, summary.id, { route: 'elbow' }],
+          ],
+        ),
+      ];
+    },
   },
   {
-    id: 'flashcards',
-    name: 'Flashcard page',
-    description: 'Prompt and answer pairs for active recall.',
-    pages: () => [
-      page('Flashcards', [
-        h('Flashcards'),
-        p('Cover the right column and answer from memory.'),
-        createBlock('table', '', {
-          table: {
-            header: true,
-            rows: [
-              ['Prompt', 'Answer'],
-              ['', ''],
-              ['', ''],
-              ['', ''],
-              ['', ''],
-            ],
-          },
-        }),
-      ]),
-    ],
+    id: 'problem-solving',
+    name: 'Problem solving',
+    description: 'Question, given data, method and answer in a chain.',
+    pages: () => {
+      const question = createNode('question', 92, 90, {
+        text: 'State the problem in your own words.',
+        width: 340,
+      });
+      const given = note('Given', 500, 84, 300, 150);
+      given.text = '<ul class="cv-list"><li>Known values</li><li>Constraints</li></ul>';
+      const formula = createNode('formula', 92, 300, {
+        text: 'method / formula',
+        width: 340,
+        height: 92,
+      });
+      const steps = checklist(['Step 1', 'Step 2', 'Step 3'], 500, 300, 300);
+      const answer = createNode('example', 92, 500, {
+        text: 'Answer with units and a sanity check.',
+        width: 340,
+        height: 160,
+      });
+      return [
+        board(
+          'Problem solving',
+          [question, given, formula, steps, answer],
+          [
+            [question.id, given.id],
+            [question.id, formula.id],
+            [formula.id, steps.id],
+            [steps.id, answer.id, { route: 'elbow' }],
+          ],
+        ),
+      ];
+    },
   },
   {
     id: 'research',
-    name: 'Research notes',
-    description: 'Sources, method, findings and quotations.',
-    pages: () => [
-      page('Research', [
-        h('Research notes'),
-        p('Project · Researcher · Date'),
-        h('Research question', 2),
-        p(''),
-        h('Sources', 2),
-        createBlock('table', '', {
-          table: {
-            header: true,
-            rows: [
-              ['Source', 'Key claim', 'Use'],
-              ['', '', ''],
-            ],
-          },
-        }),
-        h('Findings', 2),
-        p(''),
-        h('Quotations', 2),
-        createBlock('quote', '“Add the exact quotation and page number here.”'),
-        h('Next steps', 2),
-        check('Read the next source'),
-      ]),
-    ],
+    name: 'Research project',
+    description: 'Question, sources, findings and next steps.',
+    pages: () => {
+      const title = h('Research notes', 92, 76, 400);
+      const question = createNode('question', 92, 170, {
+        text: 'What exactly am I trying to find out?',
+        width: 320,
+      });
+      const sources = tableNode(
+        [
+          ['Source', 'Key claim'],
+          ['Author (year)', ''],
+          ['Author (year)', ''],
+        ],
+        true,
+        470,
+        164,
+        380,
+      );
+      const findings = note('Findings', 92, 400, 320, 220);
+      findings.text = '<ul class="cv-list"><li>Finding one</li><li>Finding two</li></ul>';
+      const next = checklist(['Read the next source', 'Draft the argument'], 470, 430, 300);
+      return [
+        board(
+          'Research notes',
+          [title, question, sources, findings, next],
+          [
+            [title.id, question.id],
+            [title.id, sources.id],
+            [question.id, findings.id],
+            [findings.id, next.id],
+          ],
+        ),
+      ];
+    },
   },
   {
-    id: 'project',
-    name: 'Project notes',
-    description: 'Scope, milestones, risks and decisions.',
-    pages: () => [
-      page('Project', [
-        h('Project notes'),
-        p('Goal · Timeline · Owner'),
-        h('Scope', 2),
-        bullet('In scope'),
-        bullet('Out of scope'),
-        h('Milestones', 2),
-        check('Milestone 1'),
-        check('Milestone 2'),
-        h('Risks', 2),
-        p(''),
-        h('Decisions', 2),
-        p(''),
-      ]),
-    ],
+    id: 'formula-sheet',
+    name: 'Formula sheet',
+    description: 'Formulas grouped around a topic with a definitions card.',
+    pages: () => {
+      const title = h('Formula sheet', 92, 76, 360);
+      const definitions = createNode('definition', 92, 170, {
+        text: 'Symbols and units used below.',
+        width: 300,
+        height: 220,
+      });
+      const formulas = ['v = d / t', 'F = m · a', 'E = ½ m v²', 'P = W / t'].map((formula, index) =>
+        createNode('formula', 470, 160 + index * 112, {
+          text: formula,
+          width: 260,
+          height: 88,
+        }),
+      );
+      return [
+        board(
+          'Formula sheet',
+          [title, definitions, ...formulas],
+          [
+            [title.id, definitions.id],
+            ...formulas.map(
+              (formula) => [definitions.id, formula.id, { route: 'elbow' }] as [
+                string,
+                string,
+                Partial<CanvasConnector>,
+              ],
+            ),
+          ],
+        ),
+      ];
+    },
+  },
+  {
+    id: 'comparison',
+    name: 'Comparison board',
+    description: 'Two things side by side with criteria in the middle.',
+    pages: () => {
+      const title = h('Comparison', 92, 76, 360);
+      const left = note('Option A', 92, 190, 300, 360);
+      left.text =
+        '<p><strong>Option A</strong></p><ul class="cv-list"><li>Strength</li><li>Weakness</li><li>Does not apply to both the same way</li></ul>';
+      const criteria = createNode('important', 440, 190, {
+        text: 'Criteria: cost, accuracy, speed, effort.',
+        width: 260,
+        height: 170,
+        label: 'CRITERIA',
+      });
+      const right = note('Option B', 750, 190, 300, 360);
+      right.text =
+        '<p><strong>Option B</strong></p><ul class="cv-list"><li>Strength</li><li>Weakness</li></ul>';
+      return [
+        board(
+          'Comparison',
+          [title, left, criteria, right],
+          [
+            [title.id, left.id],
+            [title.id, criteria.id],
+            [title.id, right.id],
+            [criteria.id, right.id, { route: 'curved', dashed: true }],
+          ],
+        ),
+      ];
+    },
   },
 ];
 
@@ -281,8 +477,9 @@ export const createDocumentFromTemplate = (
   const now = new Date().toISOString();
   const docTitle = title ?? (template.id === 'blank' ? 'Untitled note' : template.name);
   if (title && pages[0]) {
-    // keep template structure but use the requested title for the first page
     pages[0].title = title;
+    const heading = pages[0].canvas?.nodes.find((node) => node.kind === 'heading');
+    if (heading) heading.text = title;
   }
   return {
     id: uid(),
@@ -307,3 +504,5 @@ export const defaultPomodoroConfig: PomodoroConfig = {
   notifications: true,
   sessionName: 'Study session',
 };
+
+export type { CanvasNodeKind };

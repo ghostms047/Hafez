@@ -1,4 +1,19 @@
-import type { Block, NotePage, StudyDocument } from './types';
+/**
+ * Hafez — export pipeline.
+ *
+ * Exports are rendered from the actual canvas: node positions, sizes, text,
+ * connectors and images are laid out exactly as they are on the board. Formats
+ * that cannot be produced faithfully are marked unavailable instead of faked.
+ */
+
+import type { CanvasNode, CanvasState, NotePage, StudyDocument } from './types';
+import {
+  canvasBounds,
+  canvasConnections,
+  canvasFromBlocks,
+  connectorGeometry,
+  readableOrder,
+} from './canvas';
 import { assetDataUrl } from './assets';
 import { desktop, saveFile } from './desktop';
 import { escapeHtml, stripHtml } from './utils';
@@ -13,195 +28,273 @@ export interface ExportFormatInfo {
   hint?: string;
 }
 
-/**
- * Export architecture: every format goes through `exportDocument`. Formats the
- * first release cannot produce faithfully are marked unavailable instead of
- * pretending to work.
- */
 export const EXPORT_FORMATS: ExportFormatInfo[] = [
-  { id: 'pdf', label: 'PDF', extension: 'pdf', available: true, hint: 'Vector PDF via the desktop print engine' },
-  { id: 'png', label: 'PNG image', extension: 'png', available: true },
-  { id: 'jpg', label: 'JPG image', extension: 'jpg', available: true },
-  { id: 'html', label: 'HTML', extension: 'html', available: true },
-  { id: 'md', label: 'Markdown', extension: 'md', available: true },
-  { id: 'txt', label: 'Plain text', extension: 'txt', available: true },
+  {
+    id: 'pdf',
+    label: 'PDF',
+    extension: 'pdf',
+    available: true,
+    hint: 'Board layout via the desktop print engine',
+  },
+  { id: 'png', label: 'PNG image', extension: 'png', available: true, hint: 'The board as one image' },
+  { id: 'jpg', label: 'JPG image', extension: 'jpg', available: true, hint: 'The board as one image' },
+  { id: 'html', label: 'HTML', extension: 'html', available: true, hint: 'Interactive-free, positions preserved' },
+  { id: 'md', label: 'Markdown', extension: 'md', available: true, hint: 'Reading order + connections' },
+  { id: 'txt', label: 'Plain text', extension: 'txt', available: true, hint: 'Reading order + connections' },
   {
     id: 'docx',
     label: 'Word (.docx)',
     extension: 'docx',
     available: false,
-    hint: 'Not available in 1.0 — planned',
+    hint: 'Not available — a visual board cannot be represented truthfully',
   },
   {
     id: 'pptx',
     label: 'PowerPoint (.pptx)',
     extension: 'pptx',
     available: false,
-    hint: 'Not available in 1.0 — planned',
+    hint: 'Not available in this build',
   },
 ];
 
-const blockInnerHtml = async (block: Block): Promise<string> => {
-  if (block.type === 'image') {
-    const src = block.image?.src ?? (block.image?.attachmentId ? (await assetDataUrl(block.image.attachmentId)) ?? '' : '');
-    if (!src) return '<p class="muted">[missing image]</p>';
-    return `<img src="${src}" alt="${escapeHtml(block.image?.alt ?? '')}" style="width:${block.image?.width ?? 420}px" />`;
-  }
-  if (block.type === 'table') {
-    const rows = block.table?.rows ?? [];
-    const header = block.table?.header ? rows[0] : undefined;
-    const body = block.table?.header ? rows.slice(1) : rows;
-    const headHtml = header
-      ? `<thead><tr>${header
-          .map((cell) => `<th>${escapeHtml(stripHtml(cell))}</th>`)
-          .join('')}</tr></thead>`
-      : '';
-    const bodyHtml = body
-      .map(
-        (row) =>
-          `<tr>${row.map((cell) => `<td>${escapeHtml(stripHtml(cell))}</td>`).join('')}</tr>`,
-      )
-      .join('');
-    return `<table>${headHtml}<tbody>${bodyHtml}</tbody></table>`;
-  }
-  if (block.type === 'divider') return '<hr />';
-  if (block.type === 'code') return `<pre><code>${escapeHtml(block.text)}</code></pre>`;
-  if (block.type === 'math') return `<div class="math">${escapeHtml(block.text)}</div>`;
+/* ------------------------------------------------------------------ */
+/* Token resolution — exported files must not depend on app CSS        */
+/* ------------------------------------------------------------------ */
 
-  const inner = block.text || '<span class="muted">—</span>';
-  switch (block.type) {
-    case 'heading1':
-      return `<h1>${inner}</h1>`;
-    case 'heading2':
-      return `<h2>${inner}</h2>`;
-    case 'heading3':
-      return `<h3>${inner}</h3>`;
-    case 'quote':
-      return `<blockquote>${inner}</blockquote>`;
-    case 'callout':
-      return `<div class="callout">${inner}</div>`;
-    case 'bullet':
-      return `<div class="line bullet"><span class="marker">•</span><div>${inner}</div></div>`;
-    case 'numbered':
-      return `<div class="line numbered"><span class="marker">1.</span><div>${inner}</div></div>`;
-    case 'checklist':
-      return `<div class="line checklist"><span class="marker">${block.checked ? '☑' : '☐'}</span><div>${inner}</div></div>`;
-    default:
-      return `<p>${inner}</p>`;
-  }
+const EXPORT_TOKENS: Record<string, string> = {
+  'var(--bg-surface)': '#fbfaf6',
+  'var(--bg-raised)': '#fefdfa',
+  'var(--bg-inset)': '#eeece5',
+  'var(--bg-app)': '#f2f0ea',
+  'var(--paper)': '#fcfbf7',
+  'var(--border)': '#ddd8cc',
+  'var(--border-soft)': '#e6e1d6',
+  'var(--border-strong)': '#c9c3b4',
+  'var(--text)': '#2a2b27',
+  'var(--text-soft)': '#55564e',
+  'var(--text-muted)': '#7e7d72',
+  'var(--accent)': '#366a5d',
+  'var(--accent-soft)': '#e3ece7',
+  'var(--accent-softer)': '#edf2ef',
+  'var(--accent-text)': '#2b5b50',
+  'var(--warning)': '#96702a',
+  'var(--warning-soft)': '#f3ecdb',
+  'var(--info)': '#3d6182',
+  'var(--info-soft)': '#e4eaf1',
+  'var(--danger)': '#a1483a',
+  'var(--danger-soft)': '#f4e5e1',
 };
 
-const styleAttr = (block: Block): string => {
-  const style = block.style;
-  if (!style) return '';
-  const parts: string[] = [];
-  if (style.align) parts.push(`text-align:${style.align}`);
-  if (style.color && style.color !== 'muted' && style.color !== 'accent') parts.push(`color:${style.color}`);
-  if (style.highlight) parts.push(`background:${style.highlight}`);
-  if (style.fontFamily) parts.push(`font-family:${style.fontFamily}`);
-  if (style.fontSize) parts.push(`font-size:${style.fontSize}px`);
-  if (style.fontWeight) parts.push(`font-weight:${style.fontWeight}`);
-  if (style.lineHeight) parts.push(`line-height:${style.lineHeight}`);
-  if (style.letterSpacing) parts.push(`letter-spacing:${style.letterSpacing}px`);
-  return parts.length ? ` style="${parts.join(';')}"` : '';
+const resolveColor = (value?: string): string | undefined =>
+  value ? EXPORT_TOKENS[value] ?? value : undefined;
+
+const resolveFont = (value?: string): string | undefined => {
+  if (value === 'var(--font-ui)') return "'Segoe UI', 'Vazirmatn', Tahoma, system-ui, sans-serif";
+  if (value === 'var(--font-reading)') return "Georgia, 'Vazirmatn', serif";
+  if (value === 'var(--font-mono)') return "'Cascadia Code', Consolas, monospace";
+  return value;
 };
 
-const pageToHtml = async (page: NotePage, index: number): Promise<string> => {
-  const blocks = await Promise.all(
-    page.blocks.map(async (block) => `<div class="block"${styleAttr(block)}>${await blockInnerHtml(block)}</div>`),
-  );
-  return `<section class="page"><header class="page-head"><span>${escapeHtml(page.title)}</span><span class="muted">${index + 1}</span></header>${blocks.join('\n')}</section>`;
-};
+/* ------------------------------------------------------------------ */
+/* Canvas rendering                                                    */
+/* ------------------------------------------------------------------ */
 
 export const EXPORT_CSS = `
   :root { color-scheme: light; }
-  body { font-family: "Segoe UI", "Vazirmatn", Tahoma, system-ui, sans-serif; background: #F3F1EB; color: #2A2B28; margin: 0; padding: 32px; }
-  .document { max-width: 780px; margin: 0 auto; }
-  .page { background: #FBFAF5; border: 1px solid #DDD8CD; border-radius: 8px; padding: 48px 56px; margin-bottom: 24px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
-  .page-head { display: flex; justify-content: space-between; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: #7C7C72; border-bottom: 1px solid #E4DFD4; padding-bottom: 10px; margin-bottom: 28px; }
-  h1 { font-size: 30px; line-height: 1.25; margin: 18px 0 10px; font-weight: 650; letter-spacing: -0.01em; }
-  h2 { font-size: 21px; line-height: 1.3; margin: 26px 0 8px; font-weight: 600; }
-  h3 { font-size: 16px; margin: 20px 0 6px; font-weight: 600; }
-  p, .line { font-size: 14.5px; line-height: 1.7; margin: 8px 0; }
-  .line { display: flex; gap: 10px; align-items: flex-start; }
-  .marker { color: #6B6A64; min-width: 16px; }
+  * { box-sizing: border-box; }
+  body { font-family: 'Segoe UI', 'Vazirmatn', Tahoma, system-ui, sans-serif; background: #F3F1EB; color: #2A2B28; margin: 0; padding: 28px; }
+  .cvx-doc { margin: 0 auto; }
+  .cvx-page { background: #FBFAF5; border: 1px solid #DDD8CD; border-radius: 10px; margin-bottom: 22px; overflow: hidden; }
+  .cvx-page-head { display: flex; justify-content: space-between; gap: 12px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: #7C7C72; padding: 12px 16px; border-bottom: 1px solid #E4DFD4; }
+  .cvx-board { position: relative; }
+  .cvx-node { position: absolute; border: 1px solid transparent; padding: 12px 14px; font-size: 14px; line-height: 1.55; overflow: hidden; }
+  .cvx-node--text, .cvx-node--heading { padding: 2px 4px; border: none; }
+  .cvx-node--heading { font-size: 26px; font-weight: 650; letter-spacing: -0.01em; }
+  .cvx-node--image { padding: 0; overflow: hidden; border-color: #ddd8cc; background: #f4f2ec; }
+  .cvx-node--image img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .cvx-node--shape { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  .cvx-label { display: block; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; font-weight: 600; color: #7e7d72; margin-bottom: 6px; }
+  .cvx-text p { margin: 0 0 6px; }
+  .cvx-text p:last-child { margin-bottom: 0; }
+  .cvx-text ul, .cvx-text ol { margin: 4px 0; padding-left: 18px; }
+  .cvx-text strong { font-weight: 650; }
+  .cvx-checks { list-style: none; margin: 0; padding: 0; }
+  .cvx-checks li { display: flex; gap: 8px; margin: 3px 0; }
+  .cvx-checks li.is-done { color: #7e7d72; text-decoration: line-through; }
+  .cvx-wire-label { position: absolute; transform: translate(-50%, -50%); background: #FBFAF5; padding: 1px 6px; border: 1px solid #E4DFD4; border-radius: 5px; font-size: 11px; color: #55564e; white-space: nowrap; }
+  .cvx-table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+  .cvx-table th, .cvx-table td { border: 1px solid #ddd8cc; padding: 5px 7px; text-align: left; vertical-align: top; }
+  .cvx-table th { background: #efece4; }
+  .cvx-list { margin: 4px 0; padding-left: 18px; }
+  .cvx-image { background: #F3F1EB; padding: 24px; }
+  .cvx-image-head { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: #7C7C72; margin: 0 0 8px; }
+  .cvx-image-board { position: relative; background: #FBFAF5; border: 1px solid #DDD8CD; border-radius: 10px; overflow: hidden; margin-bottom: 18px; }
   .muted { color: #8A887E; }
-  blockquote { border-left: 3px solid #CFC9BC; margin: 14px 0; padding: 4px 0 4px 16px; color: #55564F; font-style: italic; }
-  .callout { background: #E8EFEA; border: 1px solid #CBD8D1; border-radius: 8px; padding: 14px 16px; margin: 14px 0; }
-  pre { background: #232725; color: #E4E2DA; padding: 14px 16px; border-radius: 8px; overflow-x: auto; font-family: "Cascadia Code", Consolas, monospace; font-size: 12.5px; }
-  .math { font-family: "Cambria Math", "Latin Modern Math", Georgia, serif; font-size: 18px; padding: 10px 14px; background: #EFECE4; border-radius: 6px; }
-  table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 13.5px; }
-  th, td { border: 1px solid #D8D3C7; padding: 8px 10px; text-align: left; vertical-align: top; }
-  th { background: #EFECE4; font-weight: 600; }
-  img { max-width: 100%; border-radius: 6px; }
-  hr { border: none; border-top: 1px solid #DDD8CD; margin: 22px 0; }
-  @media print { body { background: #fff; padding: 0; } .page { border: none; box-shadow: none; border-radius: 0; page-break-after: always; padding: 24px 8px; } }
+  @page { size: A4 landscape; margin: 10mm; }
+  @media print {
+    body { background: #fff; padding: 0; }
+    .cvx-page { border: none; border-radius: 0; box-shadow: none; break-after: page; }
+    .cvx-page:last-child { break-after: auto; }
+  }
 `;
 
-export const docToHtml = async (doc: StudyDocument): Promise<string> => {
-  const pages = await Promise.all(doc.pages.map((page, index) => pageToHtml(page, index)));
-  return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8" /><title>${escapeHtml(doc.title)}</title><style>${EXPORT_CSS}</style></head>
-<body><main class="document">${pages.join('\n')}</main></body></html>`;
+const shapeStyle = (node: CanvasNode): string[] => {
+  const shape = node.style?.shape ?? 'rounded';
+  if (node.kind !== 'shape') return [];
+  if (shape === 'diamond') return ['clip-path:polygon(50% 0, 100% 50%, 50% 100%, 0 50%)'];
+  if (shape === 'triangle') return ['clip-path:polygon(50% 0, 100% 100%, 0 100%)'];
+  if (shape === 'ellipse') return ['border-radius:50%'];
+  if (shape === 'rectangle') return ['border-radius:2px'];
+  return [];
+};
+
+const nodeInnerHtml = async (node: CanvasNode): Promise<string> => {
+  if (node.kind === 'image') {
+    const src = node.image?.attachmentId ? await assetDataUrl(node.image.attachmentId) : null;
+    return src
+      ? `<img src="${src}" alt="${escapeHtml(node.image?.alt ?? '')}" />`
+      : `<p class="muted">[image unavailable]</p>`;
+  }
+  if (node.kind === 'checklist') {
+    const label = node.label ? `<span class="cvx-label">${escapeHtml(node.label)}</span>` : '';
+    const items = (node.items ?? [])
+      .map(
+        (item) =>
+          `<li class="${item.done ? 'is-done' : ''}"><span>${item.done ? '☑' : '☐'}</span> ${escapeHtml(item.text)}</li>`,
+      )
+      .join('');
+    return `${label}<ul class="cvx-checks">${items}</ul>`;
+  }
+  const label = node.label ? `<span class="cvx-label">${escapeHtml(node.label)}</span>` : '';
+  const text = node.text ? `<div class="cvx-text">${node.text}</div>` : '';
+  return label + text;
+};
+
+const nodeToHtml = async (
+  node: CanvasNode,
+  bounds: { x: number; y: number },
+): Promise<string> => {
+  const style = node.style ?? {};
+  const plain = node.kind === 'heading' || node.kind === 'text';
+  const css: string[] = [
+    `left:${Math.round(node.x - bounds.x)}px`,
+    `top:${Math.round(node.y - bounds.y)}px`,
+    `width:${Math.round(node.width)}px`,
+    `height:${Math.round(node.height)}px`,
+    `z-index:${node.z}`,
+  ];
+  if (style.fontSize) css.push(`font-size:${style.fontSize}px`);
+  if (style.fontWeight) css.push(`font-weight:${style.fontWeight}`);
+  const font = resolveFont(style.fontFamily);
+  if (font) css.push(`font-family:${font}`);
+  if (style.align) css.push(`text-align:${style.align}`);
+  const color = resolveColor(style.color);
+  if (color) css.push(`color:${color}`);
+  if (!plain) {
+    const fill = resolveColor(style.fill);
+    if (fill) css.push(`background:${fill}`);
+    const border = resolveColor(style.border);
+    if (border) css.push(`border-color:${border}`);
+    if (style.radius !== undefined) css.push(`border-radius:${style.radius}px`);
+    if (style.dashed) css.push('border-style:dashed');
+  }
+  css.push(...shapeStyle(node));
+  const inner = await nodeInnerHtml(node);
+  return `<div class="cvx-node cvx-node--${node.kind}" style="${css.join(';')}">${inner}</div>`;
+};
+
+interface BoardSheet {
+  title: string;
+  inner: string;
+  width: number;
+  height: number;
+}
+
+const boardSheet = async (page: NotePage): Promise<BoardSheet> => {
+  const canvas: CanvasState = page.canvas ?? canvasFromBlocks(page);
+  const bounds = canvasBounds(canvas, 40);
+  const width = Math.max(320, Math.round(bounds.width));
+  const height = Math.max(220, Math.round(bounds.height));
+
+  const wires = canvas.connectors
+    .map((connector) => {
+      const geometry = connectorGeometry(canvas, connector);
+      if (!geometry) return '';
+      const color =
+        connector.color && connector.color !== 'accent' && connector.color !== 'muted'
+          ? resolveColor(connector.color) ?? '#366a5d'
+          : connector.color === 'muted'
+            ? '#7e7d72'
+            : '#366a5d';
+      const dash = connector.dashed ? ' stroke-dasharray="6 5"' : '';
+      const head = connector.arrow !== 'none' ? `<path d="${geometry.arrowEnd}" fill="${color}" />` : '';
+      const headStart = connector.arrow === 'both' ? `<path d="${geometry.arrowStart}" fill="${color}" />` : '';
+      return `<path d="${geometry.path}" fill="none" stroke="${color}" stroke-width="1.6"${dash} />${head}${headStart}`;
+    })
+    .join('');
+
+  const labels = canvas.connectors
+    .map((connector) => {
+      if (!connector.label) return '';
+      const geometry = connectorGeometry(canvas, connector);
+      if (!geometry) return '';
+      return `<span class="cvx-wire-label" style="left:${Math.round(geometry.mid.x - bounds.x)}px;top:${Math.round(
+        geometry.mid.y - bounds.y,
+      )}px">${escapeHtml(connector.label)}</span>`;
+    })
+    .join('');
+
+  const nodes = await Promise.all(canvas.nodes.map((node) => nodeToHtml(node, bounds)));
+
+  return {
+    title: page.title,
+    inner: `<div class="cvx-board" style="width:${width}px;height:${height}px">${
+      wires
+        ? `<svg width="${width}" height="${height}" style="position:absolute;left:0;top:0;overflow:visible"><g transform="translate(${-bounds.x} ${-bounds.y})">${wires}</g></svg>`
+        : ''
+    }${labels}${nodes.join('')}</div>`,
+    width,
+    height,
+  };
+};
+
+/* ------------------------------------------------------------------ */
+/* Text formats                                                        */
+/* ------------------------------------------------------------------ */
+
+const nodeTextLines = (node: CanvasNode): string[] => {
+  if (node.kind === 'checklist') {
+    return (node.items ?? []).map((item) => `- [${item.done ? 'x' : ' '}] ${item.text}`);
+  }
+  if (node.kind === 'formula') return ['```', node.text, '```'];
+  if (node.kind === 'image') return [`![${node.image?.alt ?? 'image'}](image)`];
+  const text = stripHtml(node.text).trim();
+  if (!text) return [];
+  const label = node.label ? `**${node.label}** ` : '';
+  if (node.kind === 'heading') return [`### ${text}`];
+  return text
+    .split(/\n+/)
+    .flatMap((line) => (line.trim() ? [`${label}${line.trim()}`] : []));
 };
 
 export const docToMarkdown = (doc: StudyDocument): string => {
   const lines: string[] = [`# ${doc.title}`, ''];
   doc.pages.forEach((page) => {
+    const canvas = page.canvas ?? canvasFromBlocks(page);
     lines.push(`## ${page.title}`, '');
-    page.blocks.forEach((block) => {
-      const text = stripHtml(block.text).trim();
-      switch (block.type) {
-        case 'heading1':
-          lines.push(`# ${text}`);
-          break;
-        case 'heading2':
-          lines.push(`## ${text}`);
-          break;
-        case 'heading3':
-          lines.push(`### ${text}`);
-          break;
-        case 'bullet':
-          lines.push(`- ${text}`);
-          break;
-        case 'numbered':
-          lines.push(`1. ${text}`);
-          break;
-        case 'checklist':
-          lines.push(`- [${block.checked ? 'x' : ' '}] ${text}`);
-          break;
-        case 'quote':
-          lines.push(`> ${text}`);
-          break;
-        case 'code':
-        case 'math':
-          lines.push('```', block.text, '```');
-          break;
-        case 'callout':
-          lines.push(`> **Note:** ${text}`);
-          break;
-        case 'divider':
-          lines.push('---');
-          break;
-        case 'image':
-          lines.push(`![${block.image?.alt ?? 'image'}](${block.image?.attachmentId ?? ''})`);
-          break;
-        case 'table': {
-          const rows = block.table?.rows ?? [];
-          if (rows.length) {
-            lines.push(`| ${rows[0].map((cell) => stripHtml(cell)).join(' | ')} |`);
-            lines.push(`| ${rows[0].map(() => '---').join(' | ')} |`);
-            rows.slice(1).forEach((row) => {
-              lines.push(`| ${row.map((cell) => stripHtml(cell)).join(' | ')} |`);
-            });
-          }
-          break;
-        }
-        default:
-          lines.push(text);
-      }
-      lines.push('');
+    readableOrder(canvas.nodes).forEach((node) => {
+      lines.push(...nodeTextLines(node), '');
     });
+    const connections = canvasConnections(canvas);
+    if (connections.length) {
+      lines.push('**Connections**');
+      connections.forEach((connection) => {
+        lines.push(
+          `- ${connection.from} → ${connection.to}${connection.label ? ` (${connection.label})` : ''}`,
+        );
+      });
+      lines.push('');
+    }
   });
   return lines.join('\n').replace(/\n{3,}/g, '\n\n');
 };
@@ -209,47 +302,121 @@ export const docToMarkdown = (doc: StudyDocument): string => {
 export const docToPlainText = (doc: StudyDocument): string => {
   const lines: string[] = [doc.title, '='.repeat(doc.title.length), ''];
   doc.pages.forEach((page) => {
+    const canvas = page.canvas ?? canvasFromBlocks(page);
     lines.push(page.title, '-'.repeat(page.title.length), '');
-    page.blocks.forEach((block) => {
-      if (block.type === 'divider') {
-        lines.push('—');
+    readableOrder(canvas.nodes).forEach((node) => {
+      const text = stripHtml(node.text).trim();
+      if (node.kind === 'image') {
+        lines.push(`[image: ${node.image?.alt || 'untitled'}]`, '');
         return;
       }
-      if (block.type === 'table') {
-        (block.table?.rows ?? []).forEach((row) => {
-          lines.push(row.map((cell) => stripHtml(cell)).join(' | '));
-        });
-        lines.push('');
-        return;
-      }
-      const prefix = block.type === 'checklist' ? (block.checked ? '[x] ' : '[ ] ') : block.type === 'bullet' ? '• ' : '';
-      const text = stripHtml(block.text).trim();
-      if (text) lines.push(`${prefix}${text}`);
+      (node.items ?? []).forEach((item) => {
+        lines.push(`${item.done ? '[x]' : '[ ]'} ${item.text}`);
+      });
+      if (text) lines.push(node.label ? `${node.label}: ${text}` : text);
+      if (text || (node.items ?? []).length) lines.push('');
     });
-    lines.push('');
+    const connections = canvasConnections(canvas);
+    if (connections.length) {
+      lines.push('Connections:');
+      connections.forEach((connection) => {
+        lines.push(
+          `  ${connection.from} -> ${connection.to}${connection.label ? ` (${connection.label})` : ''}`,
+        );
+      });
+      lines.push('');
+    }
   });
   return lines.join('\n');
 };
 
+/* ------------------------------------------------------------------ */
+/* HTML / PDF / images                                                 */
+/* ------------------------------------------------------------------ */
+
+export const docToHtml = async (doc: StudyDocument): Promise<string> => {
+  const sheets = await Promise.all(doc.pages.map((page) => boardSheet(page)));
+  const maxWidth = Math.max(...sheets.map((sheet) => sheet.width), 320);
+  const sections = sheets
+    .map(
+      (sheet, index) => `<section class="cvx-page" style="width:${maxWidth}px"><header class="cvx-page-head"><span>${escapeHtml(
+        sheet.title,
+      )}</span><span>Board ${index + 1}</span></header>${sheet.inner}</section>`,
+    )
+    .join('');
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8" /><title>${escapeHtml(doc.title)}</title><style>${EXPORT_CSS}</style></head>
+<body><main class="cvx-doc" style="width:${maxWidth}px">${sections}</main></body></html>`;
+};
+
+/** Print layout: each board is scaled down to fit one page width. */
+const docToPrintHtml = async (doc: StudyDocument): Promise<string> => {
+  const sheets = await Promise.all(doc.pages.map((page) => boardSheet(page)));
+  const maxWidth = Math.max(...sheets.map((sheet) => sheet.width), 320);
+  const scale = Math.min(1, 1040 / maxWidth);
+  const sections = sheets
+    .map((sheet, index) => {
+      const scaledWidth = Math.round(sheet.width * scale);
+      const scaledHeight = Math.round(sheet.height * scale);
+      return `<section class="cvx-page" style="width:${scaledWidth + 2}px"><header class="cvx-page-head"><span>${escapeHtml(
+        sheet.title,
+      )}</span><span>Board ${index + 1}</span></header><div style="width:${scaledWidth}px;height:${scaledHeight}px;overflow:hidden"><div style="transform:scale(${scale});transform-origin:top left">${
+        sheet.inner
+      }</div></div></section>`;
+    })
+    .join('');
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8" /><title>${escapeHtml(doc.title)}</title><style>${EXPORT_CSS}</style></head>
+<body><main class="cvx-doc" style="width:${Math.round(maxWidth * scale) + 2}px">${sections}</main></body></html>`;
+};
+
+const docToImageMarkup = async (
+  doc: StudyDocument,
+): Promise<{ html: string; width: number; height: number }> => {
+  const sheets = await Promise.all(doc.pages.map((page) => boardSheet(page)));
+  const maxWidth = Math.max(...sheets.map((sheet) => sheet.width), 320);
+  const parts: string[] = [];
+  sheets.forEach((sheet) => {
+    parts.push(
+      `<p class="cvx-image-head">${escapeHtml(doc.title)} · ${escapeHtml(sheet.title)}</p>`,
+      `<div class="cvx-image-board" style="width:${sheet.width}px;height:${sheet.height}px">${sheet.inner}</div>`,
+    );
+  });
+  const width = maxWidth + 48;
+  const height = sheets.reduce((sum, sheet) => sum + sheet.height + 52, 24);
+  return { html: parts.join(''), width, height };
+};
+
 const safeName = (value: string): string =>
-  value.replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim() || 'note';
+  value.replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim() || 'board';
 
 export interface ExportResult {
   ok: boolean;
   message: string;
 }
 
-const renderExportNode = async (html: string): Promise<HTMLDivElement> => {
+const renderExportNode = async (
+  html: string,
+  width: number,
+  height: number,
+): Promise<HTMLDivElement> => {
+  // The node must stay inside the viewport: html-to-image captures off-screen
+  // nodes as blank images. It sits behind the app for the few frames it exists.
   const container = document.createElement('div');
   container.style.position = 'fixed';
-  container.style.left = '-10000px';
+  container.style.left = '0';
   container.style.top = '0';
-  container.style.width = '900px';
+  container.style.zIndex = '-1';
+  container.style.pointerEvents = 'none';
+  container.style.width = `${width}px`;
+  container.style.height = `${height}px`;
+  container.style.overflow = 'hidden';
   container.style.background = '#F3F1EB';
-  container.innerHTML = `<style>${EXPORT_CSS}</style><div class="document">${html}</div>`;
+  container.className = 'cvx-image';
+  container.innerHTML = `<style>${EXPORT_CSS}</style>${html}`;
   document.body.appendChild(container);
-  // give the browser a frame to lay the node out
   await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
+  await new Promise((resolve) => setTimeout(resolve, 30));
   return container;
 };
 
@@ -283,7 +450,7 @@ export const exportDocument = async (
         : { ok: false, message: result.error ?? 'Export cancelled' };
     }
     if (format === 'pdf') {
-      const html = await docToHtml(doc);
+      const html = await docToPrintHtml(doc);
       const bridge = desktop();
       if (bridge) {
         const result = await bridge.printToPdf(html, `${base}.pdf`);
@@ -300,8 +467,8 @@ export const exportDocument = async (
       return { ok: true, message: 'Opened the print dialog — choose “Save as PDF”.' };
     }
     if (format === 'png' || format === 'jpg') {
-      const pages = await Promise.all(doc.pages.map((page, index) => pageToHtml(page, index)));
-      const container = await renderExportNode(pages.join(''));
+      const { html, width, height } = await docToImageMarkup(doc);
+      const container = await renderExportNode(html, width, height);
       try {
         const { toPng, toJpeg } = await import('html-to-image');
         const convert = format === 'png' ? toPng : toJpeg;
@@ -309,7 +476,8 @@ export const exportDocument = async (
           backgroundColor: '#F3F1EB',
           pixelRatio: 2,
           quality: 0.94,
-          width: 900,
+          width,
+          height,
         });
         const response = await fetch(dataUrl);
         const buffer = new Uint8Array(await response.arrayBuffer());

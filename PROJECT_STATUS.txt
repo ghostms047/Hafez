@@ -48,11 +48,16 @@ CORE FEATURES
    reminders with sound, recurrence (daily/weekly/monthly), attachments by reference,
    task → study session, list + Kanban, drag & drop, search/filter/sort/group, views.
    Implemented.
-5. VSnote — documents/pages, block editor (headings, paragraphs, lists, checklists, quotes,
-   callouts, code, math, tables, images, dividers), inline formatting, per-block typography,
-   undo/redo, find & replace, autosave, 10 templates, document management. Implemented.
-   Free-position canvas shapes/arrows/mind-map connectors/layers NOT implemented (labelled as
-   planned; not shown as working UI).
+5. VSnote — VISUAL STUDY CANVAS (redesigned 2026-12-04). Documents contain boards; every
+   board is an infinite canvas with pan, zoom, fit, reset and a minimap. Free-position cards:
+   text, heading, note, sticky, definition, important, example, question, formula, checklist,
+   image, shape. Move/resize/lock/group/ungroup/change type/layer; snapping to an 8px grid and
+   to neighbouring cards. Connectors: straight/elbow/curved, arrowheads, labels, dashed,
+   re-attachable endpoints that follow cards. Mind-map helpers (child/sibling/parent,
+   Ctrl+K connect, optional auto-arrange). Multi-select, marquee, copy/paste/duplicate,
+   undo/redo, board search, context menus. Per-card typography and colour, RTL text.
+   11 visual templates. Legacy block pages are migrated to canvas cards on load. Implemented.
+   NOT implemented: freehand draw, table card, image crop/rotate, node rotation.
 6. MiniNote — separate always-on-top Electron window with opacity, zoom, page selection,
    pin, lock, auto-scroll, familiarity mode, shortcut and global shortcut. Implemented
    (browser preview shows an equivalent floating panel).
@@ -94,6 +99,20 @@ VERIFICATION PERFORMED (2026-12-04)
   passes `unzip -t` with no errors; app.asar contains /package.json, /dist (index.html + 3
   assets), /dist-electron (main.cjs, preload.cjs) and /build (icon.png, tray.png); the
   creator handle @Mah_S_5 is present in the production renderer bundle.
+- VSnote canvas (2026-12-04, session 4): `npm run typecheck`, 9/9 Vitest tests and
+  `npm run build` pass. In a cloud Chromium (1500x950) the boards, cards, connectors, rail,
+  zoom bar and minimap render in light and dark themes. Scripted interaction verified:
+  card selection, 8 resize handles, drag with 8px snapping, undo, resize (300x196 ->
+  384x240), connector creation (5 -> 6 wires), zoom (100% -> 132%), board search (1/1 and
+  jump-to-card), context menu (duplicate), Tab-adds-child (+ connector), MiniNote readable
+  view (heading + 6 connection lines), and a reload restoring 7 cards / 6 connectors /
+  edited text from IndexedDB. PNG export downloaded and visually inspected: positions,
+  curved connectors, arrowheads, labels and card styles preserved. Markdown export content
+  inspected (reading order + connections list). A newly created board auto-frames its
+  content (concept-map template: 5/5 cards inside the viewport at 76%).
+- NOT verified in session 4: PDF export (browser print dialog and Electron printToPDF), the
+  HTML export file, image upload via the file dialog, drag-and-drop image insertion, and any
+  Electron-only behaviour (MiniNote window, tray, always-on-top).
 - NOT verified: the packaged Windows app has never been executed (no Windows host and no
   working Wine in this sandbox), so tray, notifications, always-on-top MiniNote, PDF
   printing, close-to-tray and the installer wizard are still unconfirmed at runtime.
@@ -111,7 +130,8 @@ KNOWN RISKS / LIMITATIONS
   disabled in that path only) because stamping also needs Wine. The macOS/Windows build path
   keeps stamping enabled.
 - DOCX and PPTX export are not implemented (clearly disabled in the export menu).
-- VSnote has no free-position canvas, connectors, grouping or layer panel yet.
+- VSnote has no freehand drawing, image crop/rotate or table card; PNG/JPG export always
+  renders the light palette; very tall boards can span several printed pages.
 - Keyboard shortcuts are fixed; the model exists but there is no custom bindings editor.
 - MiniNote always-on-top requires the Electron build; the browser preview uses a floating panel.
 - Attachments are excluded from JSON backups (they live in the IndexedDB blob store).
@@ -124,7 +144,34 @@ DOCUMENTATION
 - README.md documents install/run/build, feature inventory, architecture and limitations.
 - PROJECT_STATUS.txt (this file) is the shared memory between Claude instances.
 
-LAST CLAUDE ACTION (2026-12-04, session 3)
+LAST CLAUDE ACTION (2026-12-04, session 4)
+- Redesigned VSnote from a paginated block editor into a visual study canvas, preserving the
+  data model's history:
+  * src/lib/types.ts: CanvasState / CanvasNode / CanvasConnector / CanvasGroup / CanvasViewport;
+    NotePage.canvas added (legacy `blocks` kept for migration only).
+  * src/lib/canvas.ts (new): node factories and defaults, geometry/anchors and connector path
+    construction, legacy block -> canvas conversion, readable ordering, connections list,
+    mind-map add child/sibling/parent, optional tree auto-layout, kind conversion.
+  * src/components/CanvasEditor.tsx (new): pan/zoom/fit, marquee and shift multi-select, drag
+    with grid + alignment snapping and guides, 8-handle resize, connector creation by tool,
+    drag-port or Ctrl+K, endpoint re-attach, lock, group/ungroup, layering, inline rich-text
+    editing, checklist editing, image insertion, context menus, minimap, undo/redo history,
+    keyboard model (Tab/Enter/arrows/Delete/Ctrl+A/C/V/D/G/Z, Space pan, Esc).
+  * src/lib/templates.ts: rewritten as 11 visual board templates.
+  * src/components/CanvasReadView.tsx (new): readable canvas view for MiniNote and text export.
+  * src/lib/export.ts: exporters rebuilt from the canvas; PNG/JPG render the board itself.
+  * src/pages/Vsnote.tsx: board library, board tabs, compact tool rail, inspector (card,
+    connector, multi-selection, board, document), search, export menu.
+  * src/components/MiniNote.tsx: uses the readable canvas view when a board is selected.
+  * src/lib/store.tsx: setPageCanvas + one-time migration of pages without a canvas.
+  * src/lib/defaults.ts: the welcome document is now a real two-board example.
+  * src/styles/modules.css: canvas, rail, context menu, minimap, read-view styles (theme
+    tokens only, no new dependencies).
+- Verified with typecheck, unit tests, production build and scripted browser interaction
+  (details above). No feature was added outside VSnote; other pages are untouched.
+- Not yet verified: PDF/HTML exports, image upload, and everything Electron-only.
+
+PREVIOUS ACTION (2026-12-04, session 3)
 - Set the creator Telegram handle to @Mah_S_5 in src/lib/app-info.ts; Settings → About now
   shows the configured account and enables the t.me link.
 - Pushed the repository (main branch) to the GitHub remote: commits up to the 1.0.0
@@ -162,11 +209,11 @@ NEXT RECOMMENDED ACTION
    Doing the same on Linux needs Wine installed first.
 2. Re-run `npm run package` there to confirm the icons are embedded in Hafez.exe and the
    installer (this build path has signAndEditExecutable enabled, unlike the Wine-less one).
-3. Then continue with the highest-value missing VSnote capability: free-position canvas
-   (movable/resizable text boxes, shapes, arrows/connectors) on top of the existing block
-   editor, followed by DOCX export and a custom shortcut editor.
-4. Consider an end-to-end test harness (Playwright + Electron) once the packaging path is
-   proven on Windows.
+3. Continue VSnote polish: freehand drawing, table card, image crop/rotate, node rotation,
+   and a theme-aware image export. After that: DOCX export and a custom shortcut editor.
+4. Add a Playwright + Electron end-to-end harness so canvas flows (drag, connectors, export)
+   are covered by automated tests; today they were checked by a scripted browser session.
+5. Confirm PDF printing and MiniNote inside the Electron build on Windows.
 
 CHANGE LOG
 2026-12-04 — Project initialized; README and CC status created.
@@ -179,3 +226,8 @@ CHANGE LOG
              packaging fixed (scripts/package.mjs, Wine-less fallback, tray/window icons added
              to app.asar); portable ZIP + unpacked Windows build produced and inspected;
              README/status updated. Installer EXE still requires a Windows or Wine host.
+2026-12-04 — Session 4: VSnote redesigned as an infinite visual study canvas (cards,
+             connectors, mind-map helpers, per-card styling, 11 board templates, search,
+             context menus); legacy block pages migrate automatically; exports re-rendered
+             from the canvas; MiniNote shows a readable board view. Verified with typecheck,
+             9/9 tests, build and scripted browser interaction.

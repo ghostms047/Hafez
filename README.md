@@ -86,26 +86,36 @@ date, priority, subject or status.
 Local scheduler fires real system notifications (Electron Notification / Web Notifications)
 with a generated chime; reminders are marked as fired and never repeat silently.
 
-### VSnote
-- Multiple documents and pages, autosave, undo/redo with coalesced typing steps.
-- Blocks: H1–H3, paragraphs, bulleted/numbered lists, checklists, quotes, callouts, code,
-  math, dividers, tables (add/remove rows and columns, header row), images (stored as
-  attachments and referenced, not duplicated).
-- Inline bold/italic/underline/highlight, per-block typography (font, size, weight, line
-  height, letter spacing, alignment, text colour, highlight), Persian-capable font stack.
-- Keyboard editing: Enter splits paragraphs, Backspace removes empty blocks, drag to reorder.
-- Find and replace across the page, document search, page management, pin/duplicate/delete.
-- Ten editable templates: school, university, chapter summary, exam revision, mind-map
-  outline, Cornell notes, flashcard page, research notes, project notes and blank.
+### VSnote — visual study canvas
+- Every document holds boards, and every board is an infinite canvas: pan, wheel/ctrl-wheel
+  zoom, fit to content, reset zoom and an optional minimap.
+- Free-position cards: text, headings, note cards, sticky notes, definition / important /
+  example / question cards, formulas, checklists, images and shapes. Move, resize, lock,
+  change type, layer, group and ungroup; snapping to an 8px grid and to neighbouring cards.
+- Connectors: straight, elbow and curved routes, arrowheads at either end, labels, dashed
+  lines, and endpoints that re-attach to other cards and follow them as they move.
+- Mind map helpers: create a central topic, add child (Tab) / sibling (Enter) / parent cards,
+  connect two selected cards (Ctrl+K), and an optional auto-arrange tree layout that only
+  runs when asked.
+- Multi-selection with Shift, marquee selection, copy/paste/duplicate, undo/redo, board search
+  with next/previous, and context menus for cards and empty canvas.
+- Per-card typography and colour (font, size, weight, alignment, text colour, fill, border,
+  radius, shape), RTL-aware editing and a Persian-capable font stack.
+- Eleven visual templates: blank canvas, mind map, chapter summary, lesson notes, exam
+  revision, concept map, Cornell board, problem solving, research project, formula sheet and
+  comparison board. Templates are starting points — every card stays movable.
 
 ### Export (real files, no placeholders)
-PDF (Electron print engine, vector), PNG and JPG (rendered document), HTML, Markdown and
-plain text. DOCX and PPTX are marked **unavailable** in the export menu rather than faked;
-the exporter is format-registry based, so they can be added without restructuring.
+PDF (Electron print engine), PNG and JPG (rendered from the actual board — card positions,
+connectors, labels and images preserved), HTML, Markdown and plain text (cards in reading
+order plus a connections list). DOCX and PPTX are marked **unavailable** in the export menu
+rather than faked; the exporter is format-registry based, so they can be added later.
 
 ### MiniNote and Familiarity mode
 A separate Electron window that is always on top, resizable, movable, with adjustable
 opacity, zoom, page selection, pin/unpin, position lock, auto-scroll and hide/show shortcut.
+Canvas pages are shown as a clean readable view (cards in reading order plus a connections
+list) instead of the whole infinite board.
 Familiarity mode strips the chrome to leave only the selected section visible. In the browser
 preview MiniNote appears as a floating panel with the same controls.
 
@@ -175,8 +185,10 @@ device until the user exports it. There is no network code in the application.
 ## Known limitations (1.0.0)
 
 - DOCX and PPTX export are not implemented; they are labelled unavailable in the UI.
-- VSnote is a rich paginated document editor; free-position canvas shapes/connectors,
-  mind-map links and layer grouping are planned, not present.
+- VSnote has no freehand drawing, image crop/rotate or table card yet, and the PNG/JPG
+  exporter captures the board in the light palette regardless of the app theme.
+- PDF export of a very large board is scaled to page width; extremely tall boards can still
+  span multiple printed pages.
 - Keyboard shortcuts are fixed (the settings model stores them for future customisation).
 - The Windows NSIS installer and single-file portable EXE cannot be produced in a Linux
   host without Wine; the unpacked app and portable ZIP are produced there instead.

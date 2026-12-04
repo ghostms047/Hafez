@@ -11,6 +11,7 @@ import {
 import type {
   AppData,
   CalendarEvent,
+  CanvasState,
   FileItem,
   FeynmanSession,
   NotePage,
@@ -22,6 +23,7 @@ import type {
   Task,
 } from './types';
 import { createDefaultData } from './defaults';
+import { canvasFromBlocks } from './canvas';
 import { clearAppData, deleteBlob, loadAppData, putBlob, saveAppData } from './db';
 import { createDocumentFromTemplate, createPage } from './templates';
 import { addDays, uid } from './utils';
@@ -45,7 +47,8 @@ interface StoreValue {
   deleteDocument: (id: string) => void;
   duplicateDocument: (id: string) => void;
   setPageBlocks: (documentId: string, pageId: string, blocks: NotePage['blocks']) => void;
-  addPage: (documentId: string) => void;
+  setPageCanvas: (documentId: string, pageId: string, canvas: CanvasState) => void;
+  addPage: (documentId: string, title?: string) => NotePage;
   deletePage: (documentId: string, pageId: string) => void;
   updatePage: (documentId: string, pageId: string, patch: Partial<NotePage>) => void;
   addSession: (session: Omit<StudySession, 'id'>) => StudySession;
@@ -82,7 +85,15 @@ const repairData = (data: AppData): AppData => {
       interrupted: true,
     };
   });
-  return { ...data, sessions, version: 1 };
+  // Pages created before the canvas redesign (or imported from an old backup)
+  // are converted once so VSnote always has a board to draw.
+  const documents = data.documents.map((doc) => ({
+    ...doc,
+    pages: doc.pages.map((page) =>
+      page.canvas ? page : { ...page, canvas: canvasFromBlocks(page) },
+    ),
+  }));
+  return { ...data, sessions, documents, version: 1 };
 };
 
 export const StoreProvider = ({ children }: { children: ReactNode }) => {
@@ -371,8 +382,8 @@ export const StoreProvider = ({ children }: { children: ReactNode }) => {
     [mutate],
   );
 
-  const addPage = useCallback(
-    (documentId: string) => {
+  const setPageCanvas = useCallback(
+    (documentId: string, pageId: string, canvas: CanvasState) => {
       mutate((current) => ({
         ...current,
         documents: current.documents.map((doc) =>
@@ -380,11 +391,33 @@ export const StoreProvider = ({ children }: { children: ReactNode }) => {
             ? {
                 ...doc,
                 updatedAt: new Date().toISOString(),
-                pages: [...doc.pages, createPage(`Page ${doc.pages.length + 1}`)],
+                pages: doc.pages.map((page) =>
+                  page.id === pageId ? { ...page, canvas } : page,
+                ),
               }
             : doc,
         ),
       }));
+    },
+    [mutate],
+  );
+
+  const addPage = useCallback(
+    (documentId: string, title?: string) => {
+      const created = createPage(title ?? 'Board');
+      mutate((current) => ({
+        ...current,
+        documents: current.documents.map((doc) =>
+          doc.id === documentId
+            ? {
+                ...doc,
+                updatedAt: new Date().toISOString(),
+                pages: [...doc.pages, created],
+              }
+            : doc,
+        ),
+      }));
+      return created;
     },
     [mutate],
   );
@@ -591,6 +624,7 @@ export const StoreProvider = ({ children }: { children: ReactNode }) => {
             deleteDocument,
             duplicateDocument,
             setPageBlocks,
+            setPageCanvas,
             addPage,
             deletePage,
             updatePage,
@@ -627,6 +661,7 @@ export const StoreProvider = ({ children }: { children: ReactNode }) => {
       deleteDocument,
       duplicateDocument,
       setPageBlocks,
+      setPageCanvas,
       addPage,
       deletePage,
       updatePage,

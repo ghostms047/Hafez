@@ -90,10 +90,113 @@ export interface Block {
   image?: { attachmentId?: string; src?: string; alt: string; width: number };
 }
 
+/* ------------------------------------------------------------------
+   VSnote — visual canvas model
+   A page is an infinite board, not a paper page. Nodes are free-positioned
+   objects; connectors link them and follow them when they move.
+   ------------------------------------------------------------------ */
+
+export type CanvasNodeKind =
+  | 'text'
+  | 'heading'
+  | 'note'
+  | 'definition'
+  | 'important'
+  | 'example'
+  | 'question'
+  | 'formula'
+  | 'checklist'
+  | 'image'
+  | 'shape';
+
+export type ShapeKind = 'rectangle' | 'rounded' | 'ellipse' | 'diamond' | 'triangle';
+
+export interface CanvasNodeStyle {
+  fill?: string;
+  border?: string;
+  color?: string;
+  fontSize?: number;
+  fontWeight?: number;
+  fontFamily?: string;
+  align?: 'left' | 'center' | 'right';
+  radius?: number;
+  dashed?: boolean;
+  shape?: ShapeKind;
+}
+
+export interface ChecklistItem {
+  id: string;
+  text: string;
+  done: boolean;
+}
+
+export interface CanvasNode {
+  id: string;
+  kind: CanvasNodeKind;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  /** rich text (HTML) for text-bearing nodes */
+  text: string;
+  /** small uppercase eyebrow, e.g. DEFINITION */
+  label?: string;
+  style?: CanvasNodeStyle;
+  image?: { attachmentId?: string; alt: string };
+  items?: ChecklistItem[];
+  locked?: boolean;
+  groupId?: string;
+  /** stacking order, higher is in front */
+  z: number;
+}
+
+export interface ConnectorEnd {
+  /** attached node — when set the endpoint follows the node */
+  nodeId?: string;
+  /** free endpoint in canvas coordinates (only when nodeId is absent) */
+  x?: number;
+  y?: number;
+}
+
+export type ConnectorRoute = 'straight' | 'curved' | 'elbow';
+
+export interface CanvasConnector {
+  id: string;
+  from: ConnectorEnd;
+  to: ConnectorEnd;
+  route: ConnectorRoute;
+  arrow: 'none' | 'end' | 'both';
+  label?: string;
+  dashed?: boolean;
+  /** 'accent' | 'muted' | a colour value */
+  color?: string;
+}
+
+export interface CanvasGroup {
+  id: string;
+  name: string;
+}
+
+export interface CanvasViewport {
+  x: number;
+  y: number;
+  zoom: number;
+}
+
+export interface CanvasState {
+  nodes: CanvasNode[];
+  connectors: CanvasConnector[];
+  groups: CanvasGroup[];
+  viewport: CanvasViewport;
+}
+
 export interface NotePage {
   id: string;
   title: string;
+  /** legacy block content — new pages are canvas based */
   blocks: Block[];
+  /** the visual board for this page */
+  canvas?: CanvasState;
 }
 
 export interface StudyDocument {
