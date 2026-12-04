@@ -19,8 +19,16 @@ npm run desktop      # build renderer + Electron main, then launch the desktop a
 npm run typecheck    # TypeScript checks for the renderer and the Electron shell
 npm test             # deterministic Feynman comparison tests
 npm run build        # production renderer build
-npm run package      # Windows installer + portable build (electron-builder)
+npm run package      # Windows package (electron-builder, see below)
 ```
+
+`npm run package` builds a Windows x64 package into `release/`. On Windows (or any host with
+Wine) it produces `Hafez Setup 1.0.0.exe` (NSIS installer) and `Hafez 1.0.0.exe` (single-file
+portable). electron-builder needs Wine on Linux/macOS because it runs a generated Windows
+stub to emit the uninstaller, so without Wine the script builds `release/win-unpacked/` and a
+portable `release/Hafez-1.0.0-win.zip` instead and prints a notice. Running `Hafez.exe` from
+the unpacked folder is the portable fallback; it just has no embedded icon/version stamp.
+The packaging script is `scripts/package.mjs`.
 
 The desktop app is the product target. `npm run dev` serves the exact same renderer in a
 browser so the interface can be reviewed without a Windows machine; native features
@@ -170,10 +178,10 @@ device until the user exports it. There is no network code in the application.
 - VSnote is a rich paginated document editor; free-position canvas shapes/connectors,
   mind-map links and layer grouping are planned, not present.
 - Keyboard shortcuts are fixed (the settings model stores them for future customisation).
-- The creator Telegram handle is a placeholder (`@YOUR_TELEGRAM_ID`) until the project owner
-  supplies the exact public username in `src/lib/app-info.ts`.
-- Windows packaging (`npm run package`) is configured but has not been produced in this
-  Linux cloud workspace; notifications, tray, always-on-top and PDF printing require a
+- The Windows NSIS installer and single-file portable EXE cannot be produced in a Linux
+  host without Wine; the unpacked app and portable ZIP are produced there instead.
+- The packaged Windows build has not been launched in this Linux cloud workspace (no
+  Windows host, no Wine); notifications, tray, always-on-top and PDF printing still need a
   Windows run to confirm.
 - Auto-backup to a folder is manual (JSON export); attachments are not inside the JSON.
 

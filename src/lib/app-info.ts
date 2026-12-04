@@ -2,9 +2,10 @@
  * Application metadata. Creator information is configuration, not a user
  * profile field, and is never collected or sent anywhere.
  *
- * The Telegram handle is a placeholder until the project owner supplies the
- * exact public username. Replace the value below (and nothing else) to enable
- * the link in Settings → About.
+ * The Telegram handle below is the exact public username supplied by the
+ * project owner (@Mah_S_5); change it only on the owner's instruction. If a
+ * placeholder value containing YOUR_TELEGRAM_ID is ever set, Settings → About
+ * shows a "Not configured" badge and disables the link instead of guessing.
  */
 export const APP_INFO = {
   name: 'Hafez',

@@ -10,3 +10,4 @@ coverage/
 artifacts/
 package.log
 release/
+.tools/

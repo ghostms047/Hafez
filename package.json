@@ -17,7 +17,7 @@
     "test": "vitest run --environment node tests",
     "icons": "node scripts/make-icons.mjs",
     "desktop": "npm run build:all && electron .",
-    "package": "npm run icons && npm run build:all && electron-builder --win --x64",
+    "package": "npm run icons && npm run build:all && node scripts/package.mjs",
     "preview": "vite preview --host 0.0.0.0 --port 3001"
   },
   "dependencies": {
@@ -46,6 +46,8 @@
     "files": [
       "dist/**/*",
       "dist-electron/**/*",
+      "build/icon.png",
+      "build/tray.png",
       "package.json"
     ],
     "win": {

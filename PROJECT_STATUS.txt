@@ -24,7 +24,8 @@ CURRENT PRODUCT DECISIONS
 - No neon aesthetic.
 - Professional productivity-software visual language.
 - Creator identity inside the app: Ghost.
-- Creator Telegram username must be configured from the exact public username supplied by the project owner; do not invent one.
+- Creator Telegram username: @Mah_S_5 (supplied by the project owner, configured in
+  src/lib/app-info.ts). Do not change it without the owner's instruction.
 
 CHOSEN TECHNOLOGY STACK (decided 2026-12-04)
 - Electron 33 (desktop shell: window, tray, notifications, PDF print engine, file dialogs).
@@ -88,15 +89,27 @@ VERIFICATION PERFORMED (2026-12-04)
 - Runtime check of the renderer in a cloud Chromium: Home, Tasks, VSnote, Study pages render
   with no console errors; Pomodoro starts/pauses and the end-session confirmation works;
   dark theme switches; MiniNote floating panel opens with content.
-- NOT verified: the packaged Windows .exe (no Windows host here), native notification
-  delivery, tray behaviour, always-on-top window behaviour, printToPDF output, and
-  electron-builder packaging. These need a Windows/macOS run.
+- Packaging (2026-12-04, session 3): `npm run package` completes on this Linux host and
+  produces release/win-unpacked/ and release/Hafez-1.0.0-win.zip (108 MB). Verified: the ZIP
+  passes `unzip -t` with no errors; app.asar contains /package.json, /dist (index.html + 3
+  assets), /dist-electron (main.cjs, preload.cjs) and /build (icon.png, tray.png); the
+  creator handle @Mah_S_5 is present in the production renderer bundle.
+- NOT verified: the packaged Windows app has never been executed (no Windows host and no
+  working Wine in this sandbox), so tray, notifications, always-on-top MiniNote, PDF
+  printing, close-to-tray and the installer wizard are still unconfirmed at runtime.
+- NOT produced here: the NSIS installer (`Hafez Setup 1.0.0.exe`) and the single-file
+  portable (`Hafez 1.0.0.exe`). Both need Wine on a non-Windows host.
 - Automated UI tests were intentionally not added; only the pure engine is unit tested.
 
 KNOWN RISKS / LIMITATIONS
-- Telegram creator handle is the placeholder `@YOUR_TELEGRAM_ID` in src/lib/app-info.ts.
-  The project owner must replace it with the exact public username. The About section shows
-  a "Not configured" badge and disables the external link until it is set. Do not invent one.
+- Packaging on a non-Windows host depends on Wine, because electron-builder executes a
+  generated Windows stub to emit the NSIS uninstaller (`app-builder wine --ia32 <stub>`).
+  This sandbox has no Wine and no root, and a portable Wine build hung while creating its
+  prefix here (gVisor), so only the unpacked app + ZIP are produced. Installer and
+  single-file portable must be built on Windows (`npm run package`) or a host with Wine.
+- The Wine-less ZIP/unpacked build is not icon/version stamped (signAndEditExecutable is
+  disabled in that path only) because stamping also needs Wine. The macOS/Windows build path
+  keeps stamping enabled.
 - DOCX and PPTX export are not implemented (clearly disabled in the export menu).
 - VSnote has no free-position canvas, connectors, grouping or layer panel yet.
 - Keyboard shortcuts are fixed; the model exists but there is no custom bindings editor.
@@ -111,7 +124,24 @@ DOCUMENTATION
 - README.md documents install/run/build, feature inventory, architecture and limitations.
 - PROJECT_STATUS.txt (this file) is the shared memory between Claude instances.
 
-LAST CLAUDE ACTION (2026-12-04, session 2)
+LAST CLAUDE ACTION (2026-12-04, session 3)
+- Set the creator Telegram handle to @Mah_S_5 in src/lib/app-info.ts; Settings → About now
+  shows the configured account and enables the t.me link.
+- Pushed the repository (main branch) to the GitHub remote: commits up to the 1.0.0
+  implementation plus the creator-handle commit.
+- Ran `npm run package` and fixed the packaging path:
+  * replaced the inline electron-builder call with scripts/package.mjs, which builds the
+    NSIS installer + single-file portable when Windows/Wine is available and falls back to
+    the unpacked app + portable ZIP with a clear notice when Wine is missing;
+  * fixed a real packaging defect: build/icon.png and build/tray.png were excluded by the
+    electron-builder `files` list, so the installed app would have had no window icon and
+    an empty tray icon. Both are now inside app.asar (/build/icon.png, /build/tray.png).
+  * removed a stale 173 KB "Hafez Setup 1.0.0.exe" left behind by the failed NSIS attempt so
+    it cannot be mistaken for a real installer.
+- Updated README packaging/limitation text and .gitignore (release/, *.log, .tools/).
+- No product features were added in this session.
+
+PREVIOUS ACTION (2026-12-04, session 2)
 - Implemented the complete Hafez 1.0.0 application from the specification.
 - Added Electron shell, preload bridge, tray, MiniNote window, native notifications,
   PDF printing and file save dialogs.
@@ -126,14 +156,16 @@ LAST CLAUDE ACTION (2026-12-04, session 2)
 - Committed the work on the working branch (no push performed from this session).
 
 NEXT RECOMMENDED ACTION
-1. Set the real Telegram username in src/lib/app-info.ts (single line) — owner input required.
-2. On a Windows machine run `npm install && npm run desktop` and verify tray, notifications,
-   always-on-top MiniNote, PDF export and close-to-tray behaviour.
-3. Produce the installer with `npm run package` and test install/uninstall + shortcuts.
-4. Then continue with the highest-value missing VSnote capability: free-position canvas
+1. On a Windows machine run `npm install && npm run package` to produce `Hafez Setup 1.0.0.exe`
+   (NSIS) and `Hafez 1.0.0.exe` (portable), then install, launch, uninstall and confirm tray,
+   notifications, always-on-top MiniNote, PDF export, close-to-tray and the desktop shortcut.
+   Doing the same on Linux needs Wine installed first.
+2. Re-run `npm run package` there to confirm the icons are embedded in Hafez.exe and the
+   installer (this build path has signAndEditExecutable enabled, unlike the Wine-less one).
+3. Then continue with the highest-value missing VSnote capability: free-position canvas
    (movable/resizable text boxes, shapes, arrows/connectors) on top of the existing block
    editor, followed by DOCX export and a custom shortcut editor.
-5. Consider an end-to-end test harness (Playwright + Electron) once the packaging path is
+4. Consider an end-to-end test harness (Playwright + Electron) once the packaging path is
    proven on Windows.
 
 CHANGE LOG
@@ -143,3 +175,7 @@ CHANGE LOG
              MiniNote/Familiarity, Calendar, Progress, Files, Settings/Creator, local
              persistence with recovery, icons and packaging config. Typecheck, engine tests
              and renderer build pass; runtime UI checked in cloud Chromium (light/dark).
+2026-12-04 — Session 3: creator Telegram handle set (@Mah_S_5); main branch pushed;
+             packaging fixed (scripts/package.mjs, Wine-less fallback, tray/window icons added
+             to app.asar); portable ZIP + unpacked Windows build produced and inspected;
+             README/status updated. Installer EXE still requires a Windows or Wine host.
