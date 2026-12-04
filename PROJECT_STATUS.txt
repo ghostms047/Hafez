@@ -1,0 +1,93 @@
+HAFEZ — PROJECT STATUS
+Last updated: 2026-12-04
+
+PROJECT
+Hafez — offline-first PC desktop study companion for students and university students.
+
+COLLABORATION RULE
+This is a CC (Claude Collaboration) project.
+Multiple Claude accounts may work on this repository sequentially.
+Every Claude instance MUST:
+1. Read this file before changing the project.
+2. Review the current repository state before making assumptions.
+3. Record what it changed after completing work.
+4. Record what remains unfinished or risky.
+5. Avoid overwriting another Claude's work without checking the latest state.
+6. Keep commits focused and understandable.
+
+CURRENT PRODUCT DECISIONS
+- PC/Desktop first.
+- Windows is the primary target.
+- No AI/LLM/API functionality for the current phase.
+- Offline-first and local persistence.
+- Light + Dark eye-friendly themes.
+- No neon aesthetic.
+- Professional productivity-software visual language.
+- Creator identity inside the app: Ghost.
+- Creator Telegram username must be configured from the exact public username supplied by the project owner; do not invent one.
+
+CORE FEATURES
+1. Study Mode
+   - Fullscreen focus experience.
+   - Safe exit mechanism; never disable the operating system.
+2. Pomodoro
+   - Custom study/break durations.
+   - Configurable cycles and notifications.
+   - Break periods may be used normally; do not OS-level block apps unless explicitly requested later.
+3. Feynman
+   - Source material input.
+   - Timed study.
+   - Hide source.
+   - User rewrite.
+   - Deterministic/local similarity and coverage analysis.
+   - Default target 90%.
+   - Persian text support.
+4. Tasks
+   - Advanced Todo.
+   - Priority, deadline, reminder, alarm, recurring tasks, subtasks, tags, attachments and status.
+5. VSnote
+   - Visual note/document editor.
+   - Rich text, pages, images, tables, shapes, arrows, mind maps, diagrams, templates and typography.
+6. MiniNote
+   - Always-on-top floating note window.
+   - Resizable, movable, opacity, zoom, pin and shortcut controls.
+7. Familiarity Mode
+   - Keeps selected study material subtly visible while the user works elsewhere.
+8. Calendar
+9. Progress/statistics
+10. Local Files/library
+11. Export
+
+DESIGN
+Light and Dark themes must both be comfortable for long sessions.
+Avoid pure white/pure black as dominant surfaces, harsh contrast, neon, excessive gradients, excessive glassmorphism and unnecessary animation.
+
+IMPLEMENTATION PRIORITY
+1. Shell/theme
+2. Navigation/Home
+3. Tasks
+4. Study/Pomodoro
+5. Feynman
+6. VSnote basic editor
+7. MiniNote
+8. Persistence
+9. Calendar
+10. Progress
+11. Export
+12. Advanced VSnote
+
+CURRENT STATUS
+Repository initialized.
+Product specification established.
+No production application implementation has been committed yet.
+
+LAST CLAUDE ACTION
+- Created the Hafez repository.
+- Added the initial README and CC collaboration status.
+- No application code has been implemented yet.
+
+NEXT RECOMMENDED ACTION
+Choose and document the desktop technology stack, then scaffold the application shell, theme system, navigation, local persistence layer, and a minimal runnable Home screen.
+
+CHANGE LOG
+2026-12-04 — Project initialized; README and CC status created.
