@@ -18,7 +18,7 @@ const isWindows = process.platform === 'win32';
 const hasWine = spawnSync('wine', ['--version'], { stdio: 'ignore' }).status === 0;
 const canBuildWindowsExe = isWindows || hasWine;
 
-const args = ['electron-builder', '--x64'];
+const args = ['electron-builder', '--x64', '--publish', 'never'];
 
 if (canBuildWindowsExe) {
   args.push('--win');
