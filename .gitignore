@@ -8,3 +8,5 @@ build/icon.ico
 .vite/
 coverage/
 artifacts/
+package.log
+release/

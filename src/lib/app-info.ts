@@ -11,7 +11,7 @@ export const APP_INFO = {
   productName: 'Hafez — Study Companion for Students',
   version: '1.0.0',
   creator: 'Ghost',
-  telegramHandle: '@YOUR_TELEGRAM_ID',
+  telegramHandle: '@Mah_S_5',
   tagline: 'Study Companion for Students',
   copyright: `© ${new Date().getFullYear()} Ghost`,
   credits:
