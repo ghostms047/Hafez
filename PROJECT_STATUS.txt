@@ -252,7 +252,7 @@ PREVIOUS ACTION (2026-12-04, session 2)
 - Added real exports (PDF/PNG/JPG/HTML/MD/TXT) and an honest unavailability state for DOCX/PPTX.
 - Added icon generation script (`npm run icons`) and electron-builder packaging config.
 - Updated README with run instructions, architecture and limitations.
-- Committed the work on the working branch (no push performed from this session).
+- Pushed the integrated VSnote redesign commits to remote main (this session).
 
 NEXT RECOMMENDED ACTION
 1. On a Windows machine run `npm install && npm run package` to produce `Hafez Setup 1.0.0.exe`
@@ -289,3 +289,6 @@ CHANGE LOG
 2026-12-05 — Session 6: image cards gained crop/framing, picture rotation and aspect-ratio
              locking; minimum zoom lowered to 2% for very large boards; PNG/JPG export now
              follows the active light or dark theme and scales down huge boards safely.
+2026-12-05 — Session 7: pushed the integrated VSnote redesign (canvas redesign + image
+             crop/rotate + aspect locking + theme-aware PNG/JPG export) to remote main;
+             typecheck and 9/9 tests passed before push.
