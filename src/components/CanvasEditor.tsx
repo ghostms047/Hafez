@@ -616,21 +616,29 @@ export const CanvasEditor = forwardRef<CanvasEditorHandle, CanvasEditorProps>(
 
     // New boards open framed on their content instead of showing empty space.
     const framedPageRef = useRef<string | null>(null);
+    const nodeCount = canvas.nodes.length;
     useEffect(() => {
       if (framedPageRef.current === pageId) return;
-      framedPageRef.current = pageId;
+      // Boards come back from IndexedDB asynchronously, so wait for cards before
+      // framing: a restored board must not open with its content out of view.
+      if (!nodeCount) return;
+      // The stage has no size until it is laid out; framing then would clamp the
+      // zoom to its minimum. Wait for the first real measurement instead.
+      if (hostSize.width < 40 || hostSize.height < 40) return;
       const view = viewRef.current;
       const initial = defaultViewport();
-      if (
-        canvasRef.current.nodes.length &&
-        view.x === initial.x &&
-        view.y === initial.y &&
-        view.zoom === initial.zoom
-      ) {
-        const frame = requestAnimationFrame(() => fitToContent());
-        return () => cancelAnimationFrame(frame);
+      if (view.x !== initial.x || view.y !== initial.y || view.zoom !== initial.zoom) {
+        framedPageRef.current = pageId;
+        return;
       }
-    }, [pageId, fitToContent]);
+      // Mark only when the frame actually runs: React re-runs effects in strict
+      // mode, and an early cleanup must not consume the one-time framing.
+      const frame = requestAnimationFrame(() => {
+        framedPageRef.current = pageId;
+        fitToContent();
+      });
+      return () => cancelAnimationFrame(frame);
+    }, [pageId, fitToContent, nodeCount, hostSize.width, hostSize.height]);
 
     /* ---------------- history ---------------- */
 

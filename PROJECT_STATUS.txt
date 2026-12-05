@@ -110,6 +110,20 @@ VERIFICATION PERFORMED (2026-12-04)
   curved connectors, arrowheads, labels and card styles preserved. Markdown export content
   inspected (reading order + connections list). A newly created board auto-frames its
   content (concept-map template: 5/5 cards inside the viewport at 76%).
+- VSnote exports and images (2026-12-05, session 5): HTML export downloaded (12 KB) and
+  rendered in Chromium: both boards, all 13 cards, absolute positions, connector paths,
+  arrowheads and both images (as data URLs) are present and laid out correctly.
+  PDF export on the web build opened the print window with two boards scaled to the page
+  width (all cards and images included); printing that document with Chromium produced a
+  2-page A4-landscape PDF (842x595 pt), one board per page. Image insertion works both ways:
+  the rail Image tool (file picker, 320x200 PNG) and drag-and-drop (200x120 PNG) each created
+  an image card with a data-URL source and correct natural size, survived a reload through
+  the IndexedDB attachment store, and appeared in the PNG and HTML exports.
+- Fixed while testing: the first board of a freshly restored document now frames its content
+  (the strict-mode effect cleanup used to cancel the one-time framing, and a zero-size stage
+  clamped the zoom to 25%); removed a cramped title-to-step-1 connector from the welcome demo.
+- NOT verified in session 5: the Electron printToPDF path and image insertion inside the
+  packaged desktop app (only the web build was exercised).
 - NOT verified in session 4: PDF export (browser print dialog and Electron printToPDF), the
   HTML export file, image upload via the file dialog, drag-and-drop image insertion, and any
   Electron-only behaviour (MiniNote window, tray, always-on-top).
@@ -144,7 +158,18 @@ DOCUMENTATION
 - README.md documents install/run/build, feature inventory, architecture and limitations.
 - PROJECT_STATUS.txt (this file) is the shared memory between Claude instances.
 
-LAST CLAUDE ACTION (2026-12-04, session 4)
+LAST CLAUDE ACTION (2026-12-05, session 5)
+- Pushed the VSnote redesign to main (rebased onto the remote CI commits: f843cf5).
+- Tested and confirmed PDF export, HTML export and image insertion (file picker and
+  drag-and-drop), with the results recorded above.
+- Fixed the first-load framing of a board in src/components/CanvasEditor.tsx: the framing
+  effect now waits for canvas cards and a laid-out stage, and marks the page as framed only
+  once the animation frame runs (React strict mode cancelled it before).
+- Removed the title-to-step-1 connector in the welcome demo board (src/lib/defaults.ts) that
+  rendered as a cramped elbow under the heading in every export.
+- Re-ran typecheck, unit tests and the production build; all pass.
+
+PREVIOUS ACTION (2026-12-04, session 4)
 - Redesigned VSnote from a paginated block editor into a visual study canvas, preserving the
   data model's history:
   * src/lib/types.ts: CanvasState / CanvasNode / CanvasConnector / CanvasGroup / CanvasViewport;
@@ -231,3 +256,6 @@ CHANGE LOG
              context menus); legacy block pages migrate automatically; exports re-rendered
              from the canvas; MiniNote shows a readable board view. Verified with typecheck,
              9/9 tests, build and scripted browser interaction.
+2026-12-05 — Session 5: pushed the canvas redesign; verified PDF/HTML export and image
+             insertion in the browser build; fixed first-load board framing and removed a
+             cramped connector from the welcome example.

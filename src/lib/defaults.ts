@@ -118,13 +118,12 @@ const welcomeDocument = () => {
     groups: [],
     viewport: defaultViewport(),
   };
+  // Steps are linked to each other only: a link from the page title to step 1
+  // produced a cramped elbow right under the heading text.
   let chained = methodCanvas;
   stepNodes.forEach((node, index) => {
-    if (index === 0) {
-      chained = connectNodes(chained, reading.id, node.id, { route: 'elbow' });
-    } else {
-      chained = connectNodes(chained, stepNodes[index - 1].id, node.id, { route: 'elbow' });
-    }
+    if (index === 0) return;
+    chained = connectNodes(chained, stepNodes[index - 1].id, node.id, { route: 'elbow' });
   });
 
   return {
