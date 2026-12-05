@@ -92,6 +92,10 @@ with a generated chime; reminders are marked as fired and never repeat silently.
 - Free-position cards: text, headings, note cards, sticky notes, definition / important /
   example / question cards, formulas, checklists, images and shapes. Move, resize, lock,
   change type, layer, group and ungroup; snapping to an 8px grid and to neighbouring cards.
+- Image cards can be framed, cropped (drag the picture or right-click → Crop / frame image,
+  with a zoom control) and rotated in 90° steps or by a free angle; aspect-ratio locking is on
+  by default so a card keeps the picture's proportions when resized.
+- The zoom range reaches 2% so very large boards still fit in the window.
 - Connectors: straight, elbow and curved routes, arrowheads at either end, labels, dashed
   lines, and endpoints that re-attach to other cards and follow them as they move.
 - Mind map helpers: create a central topic, add child (Tab) / sibling (Enter) / parent cards,
@@ -107,8 +111,9 @@ with a generated chime; reminders are marked as fired and never repeat silently.
 
 ### Export (real files, no placeholders)
 PDF (Electron print engine), PNG and JPG (rendered from the actual board — card positions,
-connectors, labels and images preserved), HTML, Markdown and plain text (cards in reading
-order plus a connections list). DOCX and PPTX are marked **unavailable** in the export menu
+connectors, labels, images, crop and rotation preserved; the image follows the active light or
+dark theme), HTML, Markdown and plain text (cards in reading order plus a connections list).
+Image exports of very large boards are scaled down to stay inside browser canvas limits. DOCX and PPTX are marked **unavailable** in the export menu
 rather than faked; the exporter is format-registry based, so they can be added later.
 
 ### MiniNote and Familiarity mode
@@ -185,8 +190,8 @@ device until the user exports it. There is no network code in the application.
 ## Known limitations (1.0.0)
 
 - DOCX and PPTX export are not implemented; they are labelled unavailable in the UI.
-- VSnote has no freehand drawing, image crop/rotate or table card yet, and the PNG/JPG
-  exporter captures the board in the light palette regardless of the app theme.
+- VSnote has no freehand drawing or table card yet. HTML and PDF exports use the light
+  palette; PNG/JPG follow the active theme.
 - PDF export of a very large board is scaled to page width; extremely tall boards can still
   span multiple printed pages.
 - Keyboard shortcuts are fixed (the settings model stores them for future customisation).

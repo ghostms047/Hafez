@@ -111,6 +111,13 @@ interface Point {
 type DragState =
   | { mode: 'move'; pointerId: number; start: Point; origin: Map<string, Point> }
   | {
+      mode: 'crop';
+      pointerId: number;
+      nodeId: string;
+      start: { clientX: number; clientY: number };
+      crop: { zoom: number; x: number; y: number };
+    }
+  | {
       mode: 'resize';
       pointerId: number;
       start: Point;
@@ -124,6 +131,35 @@ type DragState =
   | { mode: 'endpoint'; pointerId: number; connectorId: string; end: 'from' | 'to' };
 
 const HANDLE_DIRS = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] as const;
+
+// The board is unbounded: very large notes must still be able to fit the view.
+const MIN_ZOOM = 0.02;
+const MAX_ZOOM = 2.5;
+
+const pictureCrop = (node: CanvasNode): { zoom: number; x: number; y: number } =>
+  node.image?.crop ?? { zoom: 1, x: 0, y: 0 };
+
+/** Scale needed so a picture rotated inside a card still covers the frame. */
+const rotationCover = (rotation: number, width: number, height: number): number => {
+  const radians = (rotation * Math.PI) / 180;
+  if (rotation % 180 === 0) return 1;
+  // Quarter turns swap the picture's extents; any other angle gets a
+  // conservative diagonal factor.
+  if (rotation % 90 === 0) return Math.max(width / Math.max(1, height), height / Math.max(1, width));
+  return Math.max(1, Math.abs(Math.cos(radians)) + Math.abs(Math.sin(radians)));
+};
+
+/** Framing of the picture inside its card: pan, crop zoom and rotation. */
+const pictureStyle = (node: CanvasNode): CSSProperties => {
+  const crop = pictureCrop(node);
+  const rotation = node.image?.rotation ?? 0;
+  const cover = rotationCover(rotation, node.width, node.height);
+  return {
+    transform: `translate(${crop.x}%, ${crop.y}%) scale(${(crop.zoom * cover).toFixed(
+      4,
+    )}) rotate(${rotation}deg)`,
+  };
+};
 
 const isTypingTarget = (target: EventTarget | null): boolean => {
   const element = target as HTMLElement | null;
@@ -290,7 +326,13 @@ const NodeContent = ({
     return (
       <div className="cv-node__media">
         {imageUrl ? (
-          <img src={imageUrl} alt={node.image?.alt ?? ''} draggable={false} />
+          <img
+            className="cv-node__img"
+            src={imageUrl}
+            alt={node.image?.alt ?? ''}
+            draggable={false}
+            style={pictureStyle(node)}
+          />
         ) : (
           <span className="cv-node__media-empty">
             <Icon name="image" size={18} />
@@ -480,12 +522,19 @@ export const CanvasEditor = forwardRef<CanvasEditorHandle, CanvasEditorProps>(
     toolRef.current = tool;
 
     const [editingId, setEditingId] = useState<string | null>(null);
+    const [cropId, setCropId] = useState<string | null>(null);
+    const cropIdRef = useRef<string | null>(null);
+    cropIdRef.current = cropId;
     const [marquee, setMarquee] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
     const [guides, setGuides] = useState<{ x?: number; y?: number } | null>(null);
     const [connectGhost, setConnectGhost] = useState<Point | null>(null);
     const [connectFrom, setConnectFrom] = useState<string | null>(null);
     const [endpointGhost, setEndpointGhost] = useState<Point | null>(null);
     const [contextMenu, setContextMenu] = useState<{ x: number; y: number; nodeId?: string } | null>(null);
+
+    useEffect(() => {
+      if (cropId && !canvas.nodes.some((node) => node.id === cropId)) setCropId(null);
+    }, [canvas.nodes, cropId]);
     const [spaceDown, setSpaceDown] = useState(false);
     const [showMinimap, setShowMinimap] = useState(true);
     const [hostSize, setHostSize] = useState({ width: 0, height: 0 });
@@ -570,7 +619,7 @@ export const CanvasEditor = forwardRef<CanvasEditorHandle, CanvasEditorProps>(
         const point = anchor ?? (host
           ? { x: host.clientWidth / 2, y: host.clientHeight / 2 }
           : { x: 0, y: 0 });
-        const zoom = clamp(Number((v.zoom * factor).toFixed(3)), 0.25, 2.5);
+        const zoom = clamp(Number((v.zoom * factor).toFixed(3)), MIN_ZOOM, MAX_ZOOM);
         if (zoom === v.zoom) return;
         const k = zoom / v.zoom;
         applyView({
@@ -588,7 +637,7 @@ export const CanvasEditor = forwardRef<CanvasEditorHandle, CanvasEditorProps>(
       const bounds = canvasBounds(canvasRef.current, 64);
       const zoom = clamp(
         Math.min(host.clientWidth / bounds.width, host.clientHeight / bounds.height),
-        0.25,
+        MIN_ZOOM,
         1.4,
       );
       applyView({
@@ -772,13 +821,29 @@ export const CanvasEditor = forwardRef<CanvasEditorHandle, CanvasEditorProps>(
             };
             image.src = url;
           });
-          const width = clamp(Math.round(dimensions.width / 2), 180, 460);
-          const height = clamp(Math.round(dimensions.height / 2), 120, 460);
+          // Keep the card the same shape as the picture so it opens uncropped.
+          const aspect = dimensions.width / Math.max(1, dimensions.height);
+          let width = clamp(Math.round(dimensions.width / 2), 180, 520);
+          let height = Math.round(width / aspect);
+          if (height > 520) {
+            height = 520;
+            width = Math.round(height * aspect);
+          }
+          if (height < 120) {
+            height = 120;
+            width = Math.round(height * aspect);
+          }
           const point = at ?? centerPoint();
           const node = createNode('image', point.x - width / 2, point.y - height / 2, {
             width,
             height,
-            image: { attachmentId: stored.id, alt: file.name },
+            image: {
+              attachmentId: stored.id,
+              alt: file.name,
+              rotation: 0,
+              crop: { zoom: 1, x: 0, y: 0 },
+              lockAspect: true,
+            },
             z: nextZ(canvasRef.current),
           });
           pushHistory();
@@ -1078,6 +1143,7 @@ export const CanvasEditor = forwardRef<CanvasEditorHandle, CanvasEditorProps>(
       event.stopPropagation();
       hostRef.current?.focus();
       setContextMenu(null);
+      if (cropId && cropId !== node.id) setCropId(null);
 
       if (tool === 'connect') {
         if (!connectFrom) {
@@ -1122,6 +1188,19 @@ export const CanvasEditor = forwardRef<CanvasEditorHandle, CanvasEditorProps>(
       onSelectConnector(null);
       if (editingId && editingId !== node.id) setEditingId(null);
       if (node.locked) return;
+
+      if (cropId === node.id) {
+        pushHistory();
+        dragRef.current = {
+          mode: 'crop',
+          pointerId: event.pointerId,
+          nodeId: node.id,
+          start: { clientX: event.clientX, clientY: event.clientY },
+          crop: pictureCrop(node),
+        };
+        capture(event);
+        return;
+      }
 
       const origin = new Map<string, Point>();
       canvas.nodes.forEach((item) => {
@@ -1226,6 +1305,28 @@ export const CanvasEditor = forwardRef<CanvasEditorHandle, CanvasEditorProps>(
         return;
       }
 
+      if (drag.mode === 'crop') {
+        const node = canvasRef.current.nodes.find((item) => item.id === drag.nodeId);
+        if (!node) return;
+        const dx = ((event.clientX - drag.start.clientX) / viewRef.current.zoom / node.width) * 100;
+        const dy = ((event.clientY - drag.start.clientY) / viewRef.current.zoom / node.height) * 100;
+        const limit = Math.max(100, drag.crop.zoom * 100);
+        const crop = {
+          zoom: drag.crop.zoom,
+          x: clamp(drag.crop.x + dx, -limit, limit),
+          y: clamp(drag.crop.y + dy, -limit, limit),
+        };
+        onChangeRef.current((current) => ({
+          ...current,
+          nodes: current.nodes.map((item) =>
+            item.id === drag.nodeId && item.image
+              ? { ...item, image: { ...item.image, crop } }
+              : item,
+          ),
+        }));
+        return;
+      }
+
       if (drag.mode === 'resize') {
         const rect = drag.rect;
         let { x, y, width, height } = rect;
@@ -1249,7 +1350,34 @@ export const CanvasEditor = forwardRef<CanvasEditorHandle, CanvasEditorProps>(
           height = 40;
           y = drag.dir.includes('n') ? rect.y + rect.height - 40 : rect.y;
         }
-        if (!event.altKey) {
+        const resizeNode = canvasRef.current.nodes.find((item) => item.id === drag.nodeId);
+        const keepAspect = resizeNode?.kind === 'image' && (resizeNode.image?.lockAspect ?? true);
+        if (keepAspect) {
+          // Images keep their proportions: the dragged axis drives the other one.
+          const ratio = rect.width / rect.height;
+          const horizontal = drag.dir.includes('e') || drag.dir.includes('w');
+          const vertical = drag.dir.includes('n') || drag.dir.includes('s');
+          if (horizontal && vertical) {
+            if (Math.abs(width - rect.width) >= Math.abs(height - rect.height)) height = width / ratio;
+            else width = height * ratio;
+          } else if (horizontal) {
+            height = width / ratio;
+          } else {
+            width = height * ratio;
+          }
+          width = Math.max(48, width);
+          height = Math.max(40, height);
+          x = drag.dir.includes('w')
+            ? rect.x + rect.width - width
+            : drag.dir.includes('e')
+              ? rect.x
+              : rect.x + (rect.width - width) / 2;
+          y = drag.dir.includes('n')
+            ? rect.y + rect.height - height
+            : drag.dir.includes('s')
+              ? rect.y
+              : rect.y + (rect.height - height) / 2;
+        } else if (!event.altKey) {
           const snappedWidth = Math.round(width / GRID) * GRID;
           const snappedHeight = Math.round(height / GRID) * GRID;
           if (drag.dir.includes('w')) x += width - snappedWidth;
@@ -1335,6 +1463,7 @@ export const CanvasEditor = forwardRef<CanvasEditorHandle, CanvasEditorProps>(
     const handleSurfacePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
       if (event.button === 2) return;
       setContextMenu(null);
+      setCropId(null);
       hostRef.current?.focus();
       if (event.button === 1 || spaceRef.current || tool === 'hand') {
         beginPan(event);
@@ -1389,6 +1518,28 @@ export const CanvasEditor = forwardRef<CanvasEditorHandle, CanvasEditorProps>(
       if (!host) return;
       const onWheel = (event: WheelEvent) => {
         event.preventDefault();
+        // In crop mode the wheel zooms the picture instead of the board.
+        const cropTarget = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-node-id]');
+        if (cropIdRef.current && cropTarget?.dataset.nodeId === cropIdRef.current) {
+          const node = canvasRef.current.nodes.find((item) => item.id === cropIdRef.current);
+          if (node?.image) {
+            const crop = pictureCrop(node);
+            const zoom = clamp(
+              Number((crop.zoom * (event.deltaY > 0 ? 0.92 : 1.08)).toFixed(3)),
+              1,
+              4,
+            );
+            onChangeRef.current((current) => ({
+              ...current,
+              nodes: current.nodes.map((item) =>
+                item.id === node.id && item.image
+                  ? { ...item, image: { ...item.image, crop: { ...crop, zoom } } }
+                  : item,
+              ),
+            }));
+          }
+          return;
+        }
         if (event.ctrlKey || event.metaKey) {
           const rect = host.getBoundingClientRect();
           zoomAt(event.deltaY > 0 ? 0.92 : 1.08, {
@@ -1513,6 +1664,7 @@ export const CanvasEditor = forwardRef<CanvasEditorHandle, CanvasEditorProps>(
           actions.setEditingId(null);
           setContextMenu(null);
           setConnectFrom(null);
+          setCropId(null);
           actions.onSelectionChange([]);
           actions.onSelectConnector(null);
           return;
@@ -1865,6 +2017,7 @@ export const CanvasEditor = forwardRef<CanvasEditorHandle, CanvasEditorProps>(
                   selected && 'is-selected',
                   editingId === node.id && 'is-editing',
                   node.locked && 'is-locked',
+                  cropId === node.id && 'is-cropping',
                   matches.has(node.id) && 'is-match',
                   node.id === connectFrom && 'is-connect-source',
                 )}
@@ -1892,6 +2045,71 @@ export const CanvasEditor = forwardRef<CanvasEditorHandle, CanvasEditorProps>(
                   onItemText={(itemId, value) => setItemText(node, itemId, value)}
                   onAddItem={() => addItem(node)}
                 />
+                {cropId === node.id ? (
+                  <>
+                    <div className="cv-crop-grid" aria-hidden="true" />
+                    <div className="cv-crop-bar" onPointerDown={(event) => event.stopPropagation()}>
+                      <button
+                        type="button"
+                        className="cv-crop-bar__btn"
+                        aria-label="Zoom the picture out"
+                        onClick={() => {
+                          const crop = pictureCrop(node);
+                          patchNode(node.id, {
+                            image: {
+                              ...(node.image ?? { alt: '' }),
+                              crop: { ...crop, zoom: clamp(Number((crop.zoom * 0.9).toFixed(2)), 1, 4) },
+                            },
+                          });
+                        }}
+                      >
+                        <Icon name="minus" size={11} />
+                      </button>
+                      <span className="cv-crop-bar__value">
+                        {Math.round(pictureCrop(node).zoom * 100)}%
+                      </span>
+                      <button
+                        type="button"
+                        className="cv-crop-bar__btn"
+                        aria-label="Zoom the picture in"
+                        onClick={() => {
+                          const crop = pictureCrop(node);
+                          patchNode(node.id, {
+                            image: {
+                              ...(node.image ?? { alt: '' }),
+                              crop: { ...crop, zoom: clamp(Number((crop.zoom * 1.11).toFixed(2)), 1, 4) },
+                            },
+                          });
+                        }}
+                      >
+                        <Icon name="plus" size={11} />
+                      </button>
+                      <span className="cv-crop-bar__divider" />
+                      <button
+                        type="button"
+                        className="cv-crop-bar__btn"
+                        onClick={() => {
+                          pushHistory();
+                          patchNode(node.id, {
+                            image: {
+                              ...(node.image ?? { alt: '' }),
+                              crop: { zoom: 1, x: 0, y: 0 },
+                            },
+                          });
+                        }}
+                      >
+                        Reset
+                      </button>
+                      <button
+                        type="button"
+                        className="cv-crop-bar__btn cv-crop-bar__btn--done"
+                        onClick={() => setCropId(null)}
+                      >
+                        Done
+                      </button>
+                    </div>
+                  </>
+                ) : null}
                 {node.locked ? (
                   <span className="cv-node__lock" aria-label="Locked">
                     <Icon name="lock" size={11} />
@@ -2044,6 +2262,54 @@ export const CanvasEditor = forwardRef<CanvasEditorHandle, CanvasEditorProps>(
                 <MenuItem icon="grid" onClick={() => { setContextMenu(null); onSelectionChange([menuNode.id]); duplicateSelection(); }}>
                   Duplicate
                 </MenuItem>
+                {menuNode.kind === 'image' ? (
+                  <>
+                    <div className="menu-separator" />
+                    <MenuItem
+                      icon="maximize"
+                      disabled={menuNode.locked}
+                      onClick={() => {
+                        setContextMenu(null);
+                        onSelectionChange([menuNode.id]);
+                        setCropId(menuNode.id);
+                      }}
+                    >
+                      Crop / frame image
+                    </MenuItem>
+                    <MenuItem
+                      icon="refresh"
+                      disabled={menuNode.locked}
+                      onClick={() => {
+                        setContextMenu(null);
+                        pushHistory();
+                        patchNode(menuNode.id, {
+                          image: {
+                            ...(menuNode.image ?? { alt: '' }),
+                            rotation: ((menuNode.image?.rotation ?? 0) - 90 + 360) % 360,
+                          },
+                        });
+                      }}
+                    >
+                      Rotate left
+                    </MenuItem>
+                    <MenuItem
+                      icon="refresh"
+                      disabled={menuNode.locked}
+                      onClick={() => {
+                        setContextMenu(null);
+                        pushHistory();
+                        patchNode(menuNode.id, {
+                          image: {
+                            ...(menuNode.image ?? { alt: '' }),
+                            rotation: ((menuNode.image?.rotation ?? 0) + 90) % 360,
+                          },
+                        });
+                      }}
+                    >
+                      Rotate right
+                    </MenuItem>
+                  </>
+                ) : null}
                 <div className="menu-separator" />
                 <MenuItem icon="lock" onClick={() => {
                   setContextMenu(null);

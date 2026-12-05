@@ -222,6 +222,9 @@ export const VsnotePage = ({ initialDocumentId }: { initialDocumentId?: string }
     selectedNodeIds.length === 1
       ? canvas.nodes.find((node) => node.id === selectedNodeIds[0]) ?? null
       : null;
+  const soleImage = soleNode?.kind === 'image' ? soleNode.image ?? { alt: '' } : null;
+  const soleCrop = soleImage?.crop ?? { zoom: 1, x: 0, y: 0 };
+  const soleRotation = soleImage?.rotation ?? 0;
   const selectedConnector: CanvasConnector | null =
     canvas.connectors.find((connector) => connector.id === selectedConnectorId) ?? null;
 
@@ -242,6 +245,18 @@ export const VsnotePage = ({ initialDocumentId }: { initialDocumentId?: string }
       nodes: current.nodes.map((node) =>
         selectedNodeIds.includes(node.id)
           ? { ...node, style: { ...node.style, ...patch } }
+          : node,
+      ),
+    }));
+  };
+
+  const patchImage = (patch: Partial<NonNullable<CanvasNode['image']>>) => {
+    if (!selectedNodeIds.length) return;
+    changeCanvas((current) => ({
+      ...current,
+      nodes: current.nodes.map((node) =>
+        selectedNodeIds.includes(node.id) && node.kind === 'image'
+          ? { ...node, image: { ...(node.image ?? { alt: '' }), ...patch } }
           : node,
       ),
     }));
@@ -786,6 +801,63 @@ export const VsnotePage = ({ initialDocumentId }: { initialDocumentId?: string }
                 </>
               ) : null}
 
+              {soleNode.kind === 'image' ? (
+                <>
+                  <Slider
+                    label="Rotate picture"
+                    min={-180}
+                    max={180}
+                    step={1}
+                    value={soleRotation}
+                    format={(value) => `${value}°`}
+                    onChange={(rotation) => patchImage({ rotation })}
+                  />
+                  <div className="row">
+                    <Button
+                      size="sm"
+                      variant="quiet"
+                      icon="refresh"
+                      onClick={() => patchImage({ rotation: ((soleRotation - 90 + 360) % 360) })}
+                    >
+                      −90°
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="quiet"
+                      icon="refresh"
+                      onClick={() => patchImage({ rotation: (soleRotation + 90) % 360 })}
+                    >
+                      +90°
+                    </Button>
+                  </div>
+                  <Slider
+                    label="Crop zoom"
+                    min={1}
+                    max={4}
+                    step={0.05}
+                    value={soleCrop.zoom}
+                    format={(value) => `${Math.round(value * 100)}%`}
+                    onChange={(zoom) => patchImage({ crop: { ...soleCrop, zoom } })}
+                  />
+                  <p className="tiny muted">
+                    Drag the picture on the board to frame it, or right-click it and choose Crop.
+                  </p>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    icon="refresh"
+                    onClick={() => patchImage({ rotation: 0, crop: { zoom: 1, x: 0, y: 0 } })}
+                  >
+                    Reset picture
+                  </Button>
+                  <Checkbox
+                    checked={soleNode.image?.lockAspect ?? true}
+                    onChange={(checked) => patchImage({ lockAspect: checked })}
+                    label="Lock aspect ratio"
+                  />
+                </>
+              ) : null}
+
               <div className="field">
                 <span className="field__label">Fill</span>
                 <div className="swatches">
@@ -857,7 +929,19 @@ export const VsnotePage = ({ initialDocumentId }: { initialDocumentId?: string }
                       onChange={(event) => {
                         const value = Number(event.target.value);
                         if (Number.isNaN(value)) return;
-                        patchNodes({ [key]: key === 'width' || key === 'height' ? Math.max(40, value) : value });
+                        const sized = key === 'width' || key === 'height' ? Math.max(40, value) : value;
+                        const keepsAspect =
+                          soleNode.kind === 'image' && (soleNode.image?.lockAspect ?? true);
+                        if (keepsAspect && (key === 'width' || key === 'height')) {
+                          const ratio = soleNode.width / Math.max(1, soleNode.height);
+                          patchNodes(
+                            key === 'width'
+                              ? { width: sized, height: Math.round(sized / ratio) }
+                              : { height: sized, width: Math.round(sized * ratio) },
+                          );
+                        } else {
+                          patchNodes({ [key]: sized });
+                        }
                       }}
                     />
                   </label>

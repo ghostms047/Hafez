@@ -57,7 +57,10 @@ CORE FEATURES
    Ctrl+K connect, optional auto-arrange). Multi-select, marquee, copy/paste/duplicate,
    undo/redo, board search, context menus. Per-card typography and colour, RTL text.
    11 visual templates. Legacy block pages are migrated to canvas cards on load. Implemented.
-   NOT implemented: freehand draw, table card, image crop/rotate, node rotation.
+   Image cards support crop/framing (drag the picture, crop zoom bar, context menu), picture
+   rotation (90° steps and a free angle) and aspect-ratio locking while resizing.
+   Zoom range reaches 2% so extremely large boards still fit. Implemented.
+   NOT implemented: freehand draw, table card, card (node) rotation.
 6. MiniNote — separate always-on-top Electron window with opacity, zoom, page selection,
    pin, lock, auto-scroll, familiarity mode, shortcut and global shortcut. Implemented
    (browser preview shows an equivalent floating panel).
@@ -144,8 +147,10 @@ KNOWN RISKS / LIMITATIONS
   disabled in that path only) because stamping also needs Wine. The macOS/Windows build path
   keeps stamping enabled.
 - DOCX and PPTX export are not implemented (clearly disabled in the export menu).
-- VSnote has no freehand drawing, image crop/rotate or table card; PNG/JPG export always
-  renders the light palette; very tall boards can span several printed pages.
+- VSnote has no freehand drawing, table card or card rotation; image crop/rotate exists but
+  only rotates the picture inside its card. HTML and PDF export use the light palette (PNG/JPG
+  follow the active theme); very tall boards can span several printed pages. Very large image
+  exports are scaled down to stay inside browser canvas limits.
 - Keyboard shortcuts are fixed; the model exists but there is no custom bindings editor.
 - MiniNote always-on-top requires the Electron build; the browser preview uses a floating panel.
 - Attachments are excluded from JSON backups (they live in the IndexedDB blob store).
@@ -158,7 +163,29 @@ DOCUMENTATION
 - README.md documents install/run/build, feature inventory, architecture and limitations.
 - PROJECT_STATUS.txt (this file) is the shared memory between Claude instances.
 
-LAST CLAUDE ACTION (2026-12-05, session 5)
+LAST CLAUDE ACTION (2026-12-05, session 6)
+- Added picture crop/framing and rotation to VSnote image cards:
+  * CanvasImage in src/lib/types.ts now carries `rotation`, `crop {zoom,x,y}` and `lockAspect`.
+  * CanvasEditor: image cards open with the picture's aspect ratio; dragging in crop mode pans
+    the picture, the wheel and an in-card bar zoom it, right-click offers Crop / frame image and
+    Rotate left/right, and the picture is rotated inside the card without exposing gaps.
+  * Aspect-locked resizing (on by default) keeps the card proportions; the inspector exposes
+    Rotate, Crop zoom, Reset picture and Lock aspect ratio, and numeric W/H stays proportional.
+  * Minimum zoom lowered from 25% to 2% so a board that spans tens of thousands of pixels can
+    still be fitted in the window (verified: a 20,000px board fitted at 4%).
+- PNG/JPG export now renders the active theme: token palettes for light and dark are resolved
+  into the export CSS and node styles, and the capture background follows the theme. HTML and
+  PDF keep the light palette. Image exports choose a pixel ratio that keeps huge boards inside
+  browser canvas limits instead of failing.
+- Verified in the cloud browser: image insert 320x200, aspect-locked resize 192x120 -> 259x162
+  (ratio 1.600 -> 1.599), unlocked resize 259x162 -> 344x168, rotate 90°, crop pan and zoom,
+  persistence after reload, dark board. Exported PNG and JPG in dark mode: corner pixels
+  #191b1a and board #212422 (size 6540x4876); light mode export still #f2f0ea/#fbfaf6.
+  HTML export contains the crop/rotation transform; typecheck, 9/9 tests and build pass.
+- NOT verified: Electron printToPDF, the packaged desktop app, and real free-angle rotation
+  coverage (only 90° was inspected visually).
+
+PREVIOUS ACTION (2026-12-05, session 5)
 - Pushed the VSnote redesign to main (rebased onto the remote CI commits: f843cf5).
 - Tested and confirmed PDF export, HTML export and image insertion (file picker and
   drag-and-drop), with the results recorded above.
@@ -234,8 +261,8 @@ NEXT RECOMMENDED ACTION
    Doing the same on Linux needs Wine installed first.
 2. Re-run `npm run package` there to confirm the icons are embedded in Hafez.exe and the
    installer (this build path has signAndEditExecutable enabled, unlike the Wine-less one).
-3. Continue VSnote polish: freehand drawing, table card, image crop/rotate, node rotation,
-   and a theme-aware image export. After that: DOCX export and a custom shortcut editor.
+3. Continue VSnote polish: freehand drawing, table card and card (node) rotation. After that:
+   DOCX export and a custom shortcut editor.
 4. Add a Playwright + Electron end-to-end harness so canvas flows (drag, connectors, export)
    are covered by automated tests; today they were checked by a scripted browser session.
 5. Confirm PDF printing and MiniNote inside the Electron build on Windows.
@@ -259,3 +286,6 @@ CHANGE LOG
 2026-12-05 — Session 5: pushed the canvas redesign; verified PDF/HTML export and image
              insertion in the browser build; fixed first-load board framing and removed a
              cramped connector from the welcome example.
+2026-12-05 — Session 6: image cards gained crop/framing, picture rotation and aspect-ratio
+             locking; minimum zoom lowered to 2% for very large boards; PNG/JPG export now
+             follows the active light or dark theme and scales down huge boards safely.

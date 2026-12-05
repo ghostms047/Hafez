@@ -130,6 +130,25 @@ export interface ChecklistItem {
   done: boolean;
 }
 
+export interface CanvasImageCrop {
+  /** picture scale inside the card, 1 = the whole picture fits */
+  zoom: number;
+  /** pan offsets in percent of the card */
+  x: number;
+  y: number;
+}
+
+export interface CanvasImage {
+  attachmentId?: string;
+  alt: string;
+  /** rotation of the picture inside the card, in degrees */
+  rotation?: number;
+  /** framing of the picture inside the card */
+  crop?: CanvasImageCrop;
+  /** resize the card proportionally (defaults to on) */
+  lockAspect?: boolean;
+}
+
 export interface CanvasNode {
   id: string;
   kind: CanvasNodeKind;
@@ -142,7 +161,7 @@ export interface CanvasNode {
   /** small uppercase eyebrow, e.g. DEFINITION */
   label?: string;
   style?: CanvasNodeStyle;
-  image?: { attachmentId?: string; alt: string };
+  image?: CanvasImage;
   items?: ChecklistItem[];
   locked?: boolean;
   groupId?: string;
